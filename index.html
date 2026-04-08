@@ -1,0 +1,2261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>USD.AI Loop Tracker</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #F7F3EE;
+            color: #2F2823;
+            line-height: 1.5;
+            overflow-x: hidden;
+            max-width: 100vw;
+        }
+
+        header {
+            background: #16413C;
+            color: white;
+            padding: 1.25rem 1.5rem;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+        }
+        .header-inner {
+            max-width: 1400px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 1rem;
+            flex-wrap: wrap;
+        }
+        .header-left { display: flex; flex-direction: column; gap: 4px; }
+        .header-brand { display: flex; align-items: center; gap: 0.75rem; }
+        .header-brand svg { height: 24px; width: auto; display: block; }
+        .header-brand img { height: 28px; filter: brightness(0) invert(1); }
+        .header-brand-title { font-size: 1.1rem; font-weight: 600; color: #68C4BA; letter-spacing: -0.2px; }
+        .header-tvl { font-size: 0.72rem; opacity: 0.7; }
+        .header-right { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+        .last-updated { font-size: 0.8rem; opacity: 0.8; }
+        .stale-badge {
+            background: #f59e0b;
+            color: #1c1c1c;
+            font-size: 0.7rem;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 999px;
+            display: none;
+        }
+        .stale-badge.visible { display: inline-block; }
+        .refresh-btn {
+            background: #68C4BA;
+            color: #16413C;
+            border: none;
+            padding: 0.4rem 1rem;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 700;
+            font-size: 0.85rem;
+            transition: opacity 0.2s;
+        }
+        .refresh-btn:hover { opacity: 0.85; }
+        .refresh-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .last-updated { font-size: 0.75rem; opacity: 0.75; font-variant-numeric: tabular-nums; letter-spacing: -0.2px; }
+
+        .container { max-width: 1400px; margin: 0 auto; padding: 1.5rem; }
+
+        .section-title {
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: #16413C;
+            margin: 2rem 0 0.75rem;
+            padding-bottom: 0.5rem;
+            border-bottom: 2px solid #16413C22;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .protocol-icon {
+            width: 22px; height: 22px;
+            border-radius: 4px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.7rem;
+            font-weight: 900;
+            color: white;
+            overflow: hidden;
+            flex-shrink: 0;
+        }
+        .protocol-icon img { width: 22px; height: 22px; object-fit: cover; border-radius: 4px; }
+        .icon-morpho { background: #2470FF; }
+        .icon-fluid { background: #00A3FF; }
+        .icon-euler { background: #E84040; }
+        .icon-pendle { background: #3BCF8A; }
+
+
+
+        /* ── Table layout ── */
+        .market-table {
+            width: 100%;
+            border-collapse: collapse;
+            background: white;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.07);
+            border: 1px solid #e8e0d8;
+            margin-bottom: 0.5rem;
+        }
+        .market-table thead tr { background: #16413C; color: white; }
+        .market-table th {
+            padding: 0.55rem 0.75rem;
+            font-size: 0.7rem; font-weight: 700;
+            text-align: left; letter-spacing: 0.5px; text-transform: uppercase;
+            white-space: nowrap;
+        }
+        .market-table th.right { text-align: right; }
+        .market-table th.center { text-align: center; }
+        .market-table tbody tr.mrow {
+            border-bottom: 1px solid #f0ebe4;
+            cursor: pointer; transition: background 0.1s;
+        }
+        .market-table tbody tr.mrow:hover { background: #faf7f4; }
+        .market-table tbody tr.mrow.hidden { display: none; }
+        .market-table tbody tr.mrow.expired { opacity: 0.5; }
+        .market-table tbody tr.mrow.negative-spread { opacity: 0.82; }
+        .market-table td {
+            padding: 0.55rem 0.75rem;
+            font-size: 0.85rem; vertical-align: middle;
+        }
+        .market-table td.right { text-align: right; }
+        .market-table td.center { text-align: center; }
+
+        /* Collateral cell */
+        .col-name { font-weight: 700; color: #16413C; font-size: 0.88rem; }
+        .col-sep  { color: #9a8a7c; font-size: 0.82rem; margin: 0 4px; }
+        .col-loan { font-size: 0.72rem; color: #7a6a5c; }
+        .col-loan-name { color: #7a6a5c; font-size: 0.82rem; }
+
+        /* Network logo */
+        .net-logo {
+            width: 20px; height: 20px; border-radius: 50%;
+            display: inline-flex; align-items: center; justify-content: center;
+            font-size: 0.55rem; font-weight: 900; color: white; flex-shrink: 0;
+            vertical-align: middle;
+        }
+        .net-logo img { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; }
+        .net-arb  { background: #2D374B; }
+        .net-plas { background: #7c3aed; }
+        .net-base { background: #0052FF; }
+        .net-uni  { background: #FF007A; }
+        .net-other { background: #9ca3af; }
+
+        /* APY cells */
+        .apy-safe { font-weight: 800; color: #16803c; font-size: 0.92rem; }
+        .apy-safe.neg { color: #dc2626; }
+        .apy-max  { font-weight: 800; color: #6d28d9; font-size: 0.92rem; }
+        .apy-max.neg  { color: #dc2626; }
+        .apy-sub  { font-size: 0.67rem; color: #9a8a7c; margin-top: 1px; }
+        .borrow-rate { font-size: 0.85rem; color: #dc2626; font-weight: 600; }
+
+        /* Deposit button */
+        .deposit-btn {
+            display: inline-block; padding: 5px 14px;
+            background: #16413C; color: #68C4BA;
+            border-radius: 6px; text-decoration: none;
+            font-size: 0.78rem; font-weight: 700;
+            white-space: nowrap; transition: opacity 0.15s;
+        }
+        .deposit-btn:hover { opacity: 0.82; }
+        .detail-deposit-mobile { display: none; }
+        @media (max-width: 768px) {
+            .detail-deposit-mobile { display: flex; align-items: center; }
+        }
+
+        /* Chevron */
+        .chevron { font-size: 0.65rem; color: #9a8a7c; transition: transform 0.2s; display: inline-block; }
+        .mrow.open .chevron { transform: rotate(90deg); }
+        .chevron-cell { width: 32px; padding-left: 0.6rem !important; padding-right: 0.25rem !important; text-align: center !important; vertical-align: middle !important; }
+
+        /* Utility % cell */
+        .util-pct { font-weight: 600; }
+        .util-pct.util-red   { color: #dc2626; }
+        .util-pct.util-amber { color: #b45309; }
+
+        /* Liquidity / TVL cell */
+        .liquidity-cell { font-size: 0.82rem; color: #16803c; font-weight: 600; }
+
+        /* Underlying APY cell (Pendle) */
+        .underlying-apy-cell { font-weight: 600; color: #2F2823; }
+
+        /* Detail row */
+        .detail-row { display: none; background: #faf7f4; }
+        .detail-row.open { display: table-row; }
+        .detail-inner {
+            padding: 0.7rem 1rem 0.7rem 2.2rem;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 0.4rem 1.5rem;
+            border-top: 1px solid #f0ebe4;
+        }
+        .detail-item { font-size: 0.8rem; }
+        .detail-label { color: #7a6a5c; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.4px; }
+        .detail-value { font-weight: 600; color: #2F2823; margin-top: 1px; }
+        .detail-value.green { color: #16803c; }
+        .detail-value.red   { color: #dc2626; }
+
+        .util-bar { height: 5px; background: #e8e0d8; border-radius: 2px; margin-top: 4px; overflow: hidden; }
+        .util-fill { height: 100%; border-radius: 2px; background: #68C4BA; }
+        .util-fill.amber { background: #f59e0b; }
+        .util-fill.red   { background: #ef4444; }
+
+        .badge { font-size: 0.65rem; font-weight: 700; padding: 2px 6px; border-radius: 4px; display: inline-block; margin-left: 4px; }
+        .badge-expired { background: #fee2e2; color: #991b1b; }
+        .badge-points  { background: #ede9fe; color: #6d28d9; }
+        .badge-warning { background: #fef3c7; color: #92400e; }
+        .badge-allo-2  { background: #3d2a1e; color: #e8c9a8; border: 1px solid #6b3f22; }
+        .badge-allo-5  { background: #ecfdf5; color: #065f46; border: 1px solid #6ee7b7; }
+        .badge-allo-12 { background: #1e3a5f; color: #93c5fd; border: 1px solid #3b82f6; }
+        .badge-allo    { background: #ecfdf5; color: #065f46; border: 1px solid #6ee7b7; } /* fallback */
+
+        /* Skeleton */
+        .skeleton-row { height: 48px; background: white; border-bottom: 1px solid #f0ebe4; overflow: hidden; position: relative; }
+        .skeleton-row::after {
+            content: ''; position: absolute; inset: 0;
+            background: linear-gradient(90deg, transparent 0%, #f0ebe455 50%, transparent 100%);
+            animation: shimmer 1.2s infinite;
+        }
+        @keyframes shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+
+        .error-banner { background: #fee2e2; color: #991b1b; padding: 0.75rem 1rem; border-radius: 8px; font-size: 0.85rem; margin-bottom: 1rem; display: none; }
+        .error-banner.visible { display: block; }
+
+        .section-meta { font-size: 0.75rem; color: #7a6a5c; font-weight: 400; }
+
+        .pendle-note { background: #16413C0d; border-left: 3px solid #68C4BA; padding: 0.6rem 0.9rem; border-radius: 4px; font-size: 0.8rem; color: #2F2823; margin-bottom: 1rem; }
+        .cell-expiry { font-size: 0.8rem; color: #7a6a5c; }
+
+        .how-to { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-top: 1rem; }
+        .how-step { background: white; border-radius: 8px; padding: 1rem; border: 1px solid #e8e0d8; }
+        .step-num { width: 28px; height: 28px; background: #16413C; color: #68C4BA; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.85rem; margin-bottom: 0.5rem; }
+        .how-step h3 { font-size: 0.9rem; color: #16413C; margin-bottom: 0.25rem; }
+        .how-step p  { font-size: 0.78rem; color: #7a6a5c; line-height: 1.5; }
+
+        .how-to-section { margin-top: 3rem; }
+
+        footer { text-align: center; padding: 2rem 1.5rem; font-size: 0.75rem; color: #A99482; border-top: 1px solid #e8e0d8; margin-top: 3rem; }
+        footer p + p { margin-top: 0.4rem; opacity: 0.7; }
+
+        .filter-bar { background: white; border-bottom: 1px solid #e8e0d8; padding: 0 1.5rem; }
+        .filter-bar-inner { max-width: 1400px; margin: 0 auto; display: flex; align-items: center; gap: 1.25rem; padding: 0.75rem 0; flex-wrap: wrap; }
+        .toggle-label { display: flex; align-items: center; gap: 0.4rem; font-size: 0.82rem; color: #2F2823; cursor: pointer; user-select: none; white-space: nowrap; }
+        .toggle-label input[type=checkbox] { width: 15px; height: 15px; accent-color: #16413C; cursor: pointer; }
+        .filter-select {
+            font-size: 0.82rem; padding: 3px 8px; border: 1px solid #d8d0c8;
+            border-radius: 4px; background: white; color: #2F2823; cursor: pointer;
+            height: 28px; line-height: 1;
+        }
+        /* ── Mobile responsive ── */
+        @media (max-width: 768px) {
+            /* ── Header ── */
+            header { padding: 0.7rem 1rem; }
+            .header-inner {
+                flex-direction: row;
+                align-items: center;
+                flex-wrap: nowrap;
+                gap: 0;
+            }
+            .header-left { flex: 1; min-width: 0; }
+            .header-brand svg { height: 20px; }
+            .header-brand-title { font-size: 0.85rem; }
+            .header-brand { gap: 0.5rem; }
+            .header-tvl { font-size: 0.65rem; opacity: 0.75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+            /* Right side: just refresh + toggle, no timestamp */
+            .header-right { gap: 0.4rem; flex-wrap: nowrap; flex-shrink: 0; }
+            .last-updated { display: none; }
+            .stale-badge { font-size: 0.62rem; padding: 2px 5px; }
+            .refresh-btn { padding: 0.3rem 0.6rem; font-size: 0.75rem; }
+            .view-toggle-btn { padding: 0.3rem 0.55rem; font-size: 0.82rem; }
+
+            /* ── Filter bar: collapsible on mobile ── */
+            .filter-bar { padding: 0; border-bottom: 1px solid #e8e0d8; }
+            .filter-bar-inner {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 0.4rem;
+                padding: 0.55rem 1rem;
+                background: white;
+            }
+            /* Hide checkboxes on mobile — too small to tap, use dropdowns only */
+            .toggle-label { display: none; }
+            .filter-select {
+                flex: 1 1 calc(50% - 0.2rem);
+                min-width: 0;
+                font-size: 0.8rem;
+                padding: 0.35rem 0.5rem;
+            }
+
+            /* ── Container ── */
+            .container { padding: 0.75rem; }
+            .section-title { font-size: 0.9rem; margin: 1rem 0 0.5rem; }
+            .section-meta { display: none; }
+
+            /* ── Table columns ── */
+            .col-util, .th-util,
+            .col-liq,  .th-liq,
+            .col-action, .th-action { display: none; }
+            .market-table { table-layout: fixed; width: 100%; }
+            .market-table th, .market-table td { padding: 0.45rem 0.5rem; font-size: 0.8rem; }
+            .apy-sub { font-size: 0.65rem; }
+        }
+
+        @media (max-width: 480px) {
+            .col-loan { display: none; }
+            .col-net, .th-net { display: none; }
+            .market-table th, .market-table td { padding: 0.38rem 0.4rem; font-size: 0.76rem; }
+            .chevron-cell { width: 24px; padding-left: 0.3rem !important; padding-right: 0.1rem !important; }
+            .badge { font-size: 0.6rem; padding: 1px 5px; }
+            .apy-sub { display: none; }
+        }
+    
+        /* ── Card view ── */
+        .view-toggle-btn { background: rgba(255,255,255,0.15); color: white; border: 1px solid rgba(255,255,255,0.3); padding: 0.35rem 0.7rem; border-radius: 6px; cursor: pointer; font-size: 0.9rem; transition: background 0.15s; }
+        .view-toggle-btn:hover { background: rgba(255,255,255,0.25); }
+        .card-view { display: none; }
+        .card-view.active { display: block; }
+        /* Compact card */
+        .market-card { background: white; border-radius: 10px; padding: 0.6rem 0.75rem; margin-bottom: 0.45rem; box-shadow: 0 1px 3px rgba(0,0,0,0.07); border: 1px solid #e8e0d8; }
+        .market-card.expired { opacity: 0.5; }
+        .market-card.negative-spread { opacity: 0.75; }
+        .market-card.hidden { display: none !important; }
+        /* Top row: protocol label left, [net logo + arrow] right */
+        .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.3rem; }
+        .card-protocol { font-size: 0.62rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.7px; display: flex; align-items: center; gap: 0.3rem; }
+        .card-header-right { display: flex; align-items: center; gap: 0.35rem; flex-shrink: 0; }
+        .card-header-right .badge { flex-shrink: 0; }
+        .card-arrow { font-size: 0.95rem; font-weight: 700; color: #16413C; text-decoration: none; line-height: 1; opacity: 0.7; }
+        .card-arrow:hover { opacity: 1; }
+        /* Pair row */
+        .card-top-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem; gap: 0.4rem; }
+        .card-pair { font-size: 0.88rem; font-weight: 700; color: #2F2823; display: flex; align-items: center; gap: 0.25rem; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .card-loan { font-weight: 400; color: #7a6a5c; }
+        .card-header-right { display: flex; align-items: center; gap: 0.3rem; flex-shrink: 0; }
+        .card-header-right .badge { flex-shrink: 0; }
+        .card-arrow { font-size: 0.9rem; font-weight: 700; color: #16413C; text-decoration: none; line-height: 1; opacity: 0.55; }
+        .card-arrow:hover { opacity: 1; }
+        .card-badges { display: flex; gap: 0.25rem; flex-wrap: wrap; margin-bottom: 0.4rem; }
+        /* Stats row: 4 columns */
+        .card-stats { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 0; border-top: 1px solid #f0ebe4; padding-top: 0.45rem; margin-top: 0; }
+        .card-stat { padding-right: 0.3rem; }
+        .card-stat-label { font-size: 0.56rem; text-transform: uppercase; letter-spacing: 0.3px; color: #9a8a7c; margin-bottom: 2px; white-space: nowrap; }
+        .card-stat-safe { font-size: 0.98rem; font-weight: 800; color: #16803c; line-height: 1.1; }
+        .card-stat-safe.neg { color: #dc2626; }
+        .card-stat-max { font-size: 0.88rem; font-weight: 700; color: #2470FF; line-height: 1.1; }
+        .card-stat-max.neg { color: #dc2626; }
+        .card-stat-borrow { font-size: 0.82rem; font-weight: 600; color: #7a6a5c; line-height: 1.1; }
+        .card-stat-liq { font-size: 0.82rem; font-weight: 600; color: #2F2823; line-height: 1.1; }
+        .card-stat-val-neutral { font-size: 0.82rem; font-weight: 600; color: #2F2823; line-height: 1.1; }
+        .card-stat-sub { font-size: 0.58rem; color: #b0a090; margin-top: 1px; white-space: nowrap; }
+        .card-section-title { font-size: 0.95rem; font-weight: 700; color: #16413C; margin: 1.25rem 0 0.6rem; padding-bottom: 0.4rem; border-bottom: 2px solid #16413C22; display: flex; align-items: center; gap: 0.5rem; }
+        /* ── Collapsible sections ── */
+        .section-collapsible { cursor: pointer; user-select: none; }
+        .section-collapsible:hover { opacity: 0.85; }
+        .section-chevron { margin-left: auto; font-size: 0.85rem; color: #9a8a7c; transition: transform 0.2s; display: inline-block; }
+        .section-collapsible.collapsed .section-chevron { transform: rotate(-90deg); }
+        .section-body { overflow: hidden; transition: none; }
+        .section-body.collapsed { display: none; }
+
+        /* ── Disclaimer footer ── */
+        .site-disclaimer { background: #1e2e2b; color: #8a9e9a; margin-top: 3rem; padding: 2rem 1.5rem; font-size: 0.72rem; line-height: 1.65; }
+        .disclaimer-inner { max-width: 1400px; margin: 0 auto; display: flex; flex-direction: column; gap: 0.75rem; }
+        .disclaimer-nfa { font-size: 0.8rem; font-weight: 700; color: #c8a96e; letter-spacing: 0.2px; }
+        .disclaimer-copy { margin-top: 0.5rem; opacity: 0.5; font-size: 0.68rem; }
+        .disclaimer-copy a { color: inherit; text-decoration: none; }
+        .disclaimer-copy a:hover { text-decoration: underline; }
+        @media (max-width: 768px) { .site-disclaimer { padding: 1.5rem 1rem; font-size: 0.7rem; } }
+
+        /* ── History chart ── */
+        .history-chart-wrap {
+            margin-top: 0.75rem;
+            padding-top: 0.75rem;
+            border-top: 1px solid #e8e0d8;
+            grid-column: 1 / -1;
+        }
+        .history-canvas-wrap { position: relative; width: 100%; min-height: 40px; }
+        .history-chart-title { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #7a6a5c; margin-bottom: 0.4rem; }
+        .chart-wrap { position: relative; margin-bottom: 0.5rem; }
+        .legend { display: flex; gap: 1rem; font-size: 0.72rem; color: #7a6a5c; margin-bottom: 0.75rem; flex-wrap: wrap; }
+        .legend-item { display: flex; align-items: center; gap: 5px; }
+        .stats { display: flex; gap: 1.25rem; flex-wrap: wrap; border-top: 1px solid #f0e8e0; padding-top: 0.75rem; }
+        .stat-label { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.5px; color: #9a8a7a; margin-bottom: 2px; }
+        .stat-value { font-size: 0.95rem; font-weight: 700; }
+        .stat-value.green { color: #1a7f5a; }
+        .stat-value.amber { color: #b45309; }
+        .chart-loading { font-size: 0.75rem; color: #9a8a7c; padding: 0.5rem 0; }
+        .tooltip { position: fixed; background: #1a1a1a; color: white; font-size: 0.75rem; padding: 7px 10px; border-radius: 6px; pointer-events: none; opacity: 0; transition: opacity 0.1s; z-index: 1000; white-space: nowrap; line-height: 1.6; }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="header-inner">
+        <div class="header-left">
+            <div class="header-brand">
+                <svg height="28" viewBox="0 0 721 166" fill="none" xmlns="http://www.w3.org/2000/svg" style="width:auto"><path d="M23.3018 140.282C-8.48429 107.462 -7.64598 55.088 25.1743 23.3018C57.9945 -8.48429 110.368 -7.64598 142.154 25.1743C173.941 57.9945 173.102 110.368 140.282 142.154C107.462 173.941 55.088 173.102 23.3018 140.282Z" fill="rgba(255,255,255,0.5)"/><path d="M26.5714 136.883C-3.40308 105.934 -2.61254 56.5449 28.3371 26.5704C59.2868 -3.40405 108.676 -2.61352 138.65 28.3361C168.625 59.2858 167.834 108.675 136.884 138.649C105.935 168.624 56.5459 167.833 26.5714 136.883Z" fill="white"/><path d="M33.5156 67.8227L46.6348 86.1903L82.6678 64.8329V38.6904L33.5156 67.8227Z" fill="#16413C"/><path d="M49.259 89.8623L62.3782 108.23L82.6678 96.2056V70.0614L49.259 89.8623Z" fill="#16413C"/><path d="M65.0025 111.904L75.4975 126.598L82.6679 122.348V101.434L82.4399 101.568L65.0025 111.904Z" fill="#16413C"/><path d="M131.82 67.8227L118.701 86.1903L82.668 64.8329V38.6904L131.82 67.8227Z" fill="rgba(255,255,255,0.6)"/><path d="M116.077 89.8623L102.958 108.23L82.668 96.2056V70.0614L116.077 89.8623Z" fill="rgba(255,255,255,0.6)"/><path d="M100.333 111.904L89.8384 126.598L82.668 122.348V101.434L82.896 101.568L100.333 111.904Z" fill="rgba(255,255,255,0.6)"/><path d="M265.075 140.977C240.007 140.977 222.037 126.178 222.037 105.64V36.4769L210.258 27.4162H252.541L240.913 36.4769L241.064 102.016C241.064 118.325 254.202 130.104 272.324 130.104C289.69 130.104 302.073 118.627 302.073 102.62V36.4769L286.066 27.4162H322.006L305.999 36.4769L306.15 103.979C306.15 125.423 288.784 140.977 265.075 140.977Z" fill="white"/><path d="M365.73 140.977C353.498 140.977 338.246 138.561 328.883 135.088V132.52L324.202 98.3917C334.622 123.913 349.874 137.957 367.844 137.957C380.68 137.957 389.59 129.802 389.59 117.57C389.59 85.8577 326.467 96.2775 326.467 57.1655C326.467 38.7421 342.776 25 365.126 25C375.546 25 387.476 27.7182 396.084 32.2486V34.8158L400.614 63.659C389.892 40.5542 376.905 28.1713 361.502 28.1713C348.968 28.1713 339.907 36.6279 339.907 48.2558C339.907 77.5521 403.03 67.8873 403.03 108.207C403.03 127.084 388.231 140.977 365.73 140.977Z" fill="white"/><path d="M455.731 139.165H409.974L421.602 130.104V36.4769L409.974 27.4162H455.731C492.578 27.4162 520.062 51.5781 520.062 82.3845C520.062 114.248 492.578 139.165 455.731 139.165ZM440.479 30.5874V135.994H454.674C480.95 135.994 499.373 113.795 499.373 82.3845C499.373 51.8801 480.95 30.5874 454.825 30.5874H440.479Z" fill="white"/><path d="M543.996 140.373H523.458V118.929H543.996V140.373Z" fill="white"/><path d="M587.604 139.165H551.663L566.161 130.859L603.46 40.5542L596.061 29.6814L618.713 25.7551L663.11 131.161L675.191 139.165H625.81L641.817 131.312L628.528 99.4488H582.923L570.389 130.859L587.604 139.165ZM604.518 46.1416L584.282 96.2775H627.169L606.179 46.1416H604.518Z" fill="white"/><path d="M678.227 139.165L689.855 130.859V35.7218L678.227 27.4162H720.51L708.731 35.7218V130.859L720.51 139.165H678.227Z" fill="white"/></svg>
+                <span class="header-brand-title">Loop Tracker</span>
+            </div>
+            <div id="headerTVL" class="header-tvl">Loading markets…</div>
+        </div>
+        <div class="header-right">
+            <button class="view-toggle-btn" id="viewToggleBtn" onclick="toggleView()" title="Card view">☰</button>
+            <span class="stale-badge" id="staleBadge">⚠ Stale Data</span>
+            <span class="last-updated" id="lastUpdated"></span>
+            <button class="refresh-btn" id="refreshBtn" onclick="init(true)" title="Refresh now">↻</button>
+        </div>
+    </div>
+</header>
+
+<!-- Filter Bar -->
+<div class="filter-bar">
+  <div class="filter-bar-inner">
+    <label class="toggle-label">
+        <input type="checkbox" id="hideExpired" onchange="applyFilters()" checked>
+        Hide expired markets
+    </label>
+    <label class="toggle-label">
+        <input type="checkbox" id="hideNegative" onchange="applyFilters()">
+        Hide negative spread
+    </label>
+    <label class="toggle-label">
+        <input type="checkbox" id="hideSmall" onchange="applyFilters()" checked>
+        Hide small markets (&lt;$100K)
+    </label>
+    <select id="chainFilter" class="filter-select" onchange="applyFilters()">
+        <option value="">All Chains</option>
+        <option value="Arbitrum">Arbitrum</option>
+        <option value="Plasma">Plasma</option>
+        <option value="Base">Base</option>
+        <option value="Unichain">Unichain</option>
+    </select>
+    <select id="collateralFilter" class="filter-select" onchange="applyFilters()">
+        <option value="">All Collateral</option>
+        <option value="sUSDai">sUSDai</option>
+        <option value="USDai">USDai</option>
+        <option value="PT-sUSDai">PT-sUSDai</option>
+        <option value="PT-USDai">PT-USDai</option>
+    </select>
+  </div>
+</div>
+
+<div class="container">
+    <div class="error-banner" id="errorBanner"></div>
+
+    <!-- MORPHO -->
+    <div class="section-title section-collapsible" onclick="toggleSection('morpho')" id="title-morpho">
+        <span class="protocol-icon icon-morpho">
+            <img src="https://cdn.morpho.org/assets/logos/morpho.svg" alt="Morpho"
+                 onerror="this.style.display='none';this.parentNode.textContent='M'">
+        </span>
+        Morpho Markets
+        <span class="section-meta" id="morphoMeta">— markets</span>
+        <span class="section-chevron" id="chev-morpho">▾</span>
+    </div>
+    <div class="section-body" id="body-morpho">
+    <table class="market-table" id="morphoGrid">
+        <thead><tr>
+            <th class="center" style="width:32px"></th>
+            <th class="center th-net" style="width:36px">Net</th>
+            <th>Collateral / Borrow</th>
+            <th class="right">Borrow Rate</th>
+            <th class="right th-util">Util</th>
+            <th class="right th-liq">Liquidity</th>
+            <th class="right">Safe APY</th>
+            <th class="right">Max APY</th>
+            <th class="center th-action">Action</th>
+        </tr></thead>
+        <tbody id="morphoGridBody">
+            <tr class="skeleton-row"><td colspan="9"></td></tr>
+            <tr class="skeleton-row"><td colspan="9"></td></tr>
+            <tr class="skeleton-row"><td colspan="9"></td></tr>
+        </tbody>
+    </table>
+    <div class="card-view" id="morphoCards"></div>
+    </div><!-- /body-morpho -->
+
+    <!-- FLUID -->
+    <div class="section-title section-collapsible" onclick="toggleSection('fluid')" id="title-fluid">
+        <span class="protocol-icon icon-fluid">
+            <img src="https://icons.llamao.fi/icons/protocols/fluid?w=32&h=32" alt="Fluid"
+                 onerror="this.style.display='none';this.parentNode.textContent='F'">
+        </span>
+        Fluid Markets
+        <span class="section-meta" id="fluidMeta">— markets</span>
+        <span class="section-chevron" id="chev-fluid">▾</span>
+    </div>
+    <div class="section-body" id="body-fluid">
+    <table class="market-table" id="fluidGrid">
+        <thead><tr>
+            <th class="center" style="width:32px"></th>
+            <th class="center th-net" style="width:36px">Net</th>
+            <th>Collateral / Borrow</th>
+            <th class="right">Borrow Rate</th>
+            <th class="right th-util">Util</th>
+            <th class="right th-liq">Liquidity</th>
+            <th class="right">Safe APY</th>
+            <th class="right">Max APY</th>
+            <th class="center th-action">Action</th>
+        </tr></thead>
+        <tbody id="fluidGridBody">
+            <tr class="skeleton-row"><td colspan="9"></td></tr>
+            <tr class="skeleton-row"><td colspan="9"></td></tr>
+            <tr class="skeleton-row"><td colspan="9"></td></tr>
+        </tbody>
+    </table>
+    <div class="card-view" id="fluidCards"></div>
+    </div><!-- /body-fluid -->
+
+    <!-- EULER -->
+    <div class="section-title section-collapsible" onclick="toggleSection('euler')" id="title-euler">
+        <span class="protocol-icon icon-euler">
+            <img src="https://avatars.githubusercontent.com/u/66775900?s=32" alt="Euler"
+                 onerror="this.style.display='none';this.parentNode.textContent='E'">
+        </span>
+        Euler Markets
+        <span class="section-meta" id="eulerMeta">— markets</span>
+        <span class="section-chevron" id="chev-euler">▾</span>
+    </div>
+    <div class="section-body" id="body-euler">
+    <table class="market-table" id="eulerGrid">
+        <thead><tr>
+            <th class="center" style="width:32px"></th>
+            <th class="center th-net" style="width:36px">Net</th>
+            <th>Collateral / Borrow</th>
+            <th class="right">Borrow Rate</th>
+            <th class="right th-util">Util</th>
+            <th class="right th-liq">Liquidity</th>
+            <th class="right">Safe APY</th>
+            <th class="right">Max APY</th>
+            <th class="center th-action">Action</th>
+        </tr></thead>
+        <tbody id="eulerGridBody">
+            <tr class="skeleton-row"><td colspan="9"></td></tr>
+            <tr class="skeleton-row"><td colspan="9"></td></tr>
+            <tr class="skeleton-row"><td colspan="9"></td></tr>
+        </tbody>
+    </table>
+    <div class="card-view" id="eulerCards"></div>
+    </div><!-- /body-euler -->
+
+    <!-- PENDLE -->
+    <div class="section-title section-collapsible" onclick="toggleSection('pendle')" id="title-pendle">
+        <span class="protocol-icon icon-pendle">
+            <img src="https://app.pendle.finance/favicon.ico" alt="Pendle"
+                 onerror="this.style.display='none';this.parentNode.textContent='P'">
+        </span>
+        Pendle PT Fixed Yields
+        <span class="section-meta" id="pendleMeta">— markets</span>
+        <span class="section-chevron" id="chev-pendle">▾</span>
+    </div>
+    <div class="section-body" id="body-pendle">
+    <div class="pendle-note">
+        PT tokens lock in a fixed yield until expiry. Use as collateral on Morpho to loop, or hold directly for fixed APY.
+    </div>
+    <table class="market-table" id="pendleGrid">
+        <thead><tr>
+            <th style="width:32px"></th>
+            <th class="center th-net" style="width:36px">Net</th>
+            <th>Underlying</th>
+            <th class="right">Fixed PT APY</th>
+            <th class="right th-util">Underlying APY</th>
+            <th class="right th-liq">TVL</th>
+            <th class="center th-action">Action</th>
+        </tr></thead>
+        <tbody id="pendleGridBody">
+            <tr class="skeleton-row"><td colspan="7"></td></tr>
+            <tr class="skeleton-row"><td colspan="7"></td></tr>
+        </tbody>
+    </table>
+    <div class="card-view" id="pendleCards"></div>
+    </div><!-- /body-pendle -->
+
+    <!-- HOW TO LOOP -->
+    <div class="how-to-section">
+    <div class="section-title">How Loop Strategies Work</div>
+    <div class="how-to">
+        <div class="how-step">
+            <div class="step-num">1</div>
+            <h3>Supply Collateral</h3>
+            <p>Deposit sUSDai, USDai, or PT tokens as collateral on Morpho, Fluid, or Euler.</p>
+        </div>
+        <div class="how-step">
+            <div class="step-num">2</div>
+            <h3>Borrow Stablecoins</h3>
+            <p>Borrow USDC/USDT against your collateral up to the collateral factor limit.</p>
+        </div>
+        <div class="how-step">
+            <div class="step-num">3</div>
+            <h3>Reinvest & Repeat</h3>
+            <p>Swap borrowed stables back to your collateral token and redeposit. Each loop amplifies your net yield.</p>
+        </div>
+        <div class="how-step">
+            <div class="step-num">4</div>
+            <h3>Mind the Buffer</h3>
+            <p>Stay well below the liquidation threshold. Most users loop 2-3x and keep 10-15% buffer from LLTV.</p>
+        </div>
+    </div>
+    </div><!-- .how-to-section -->
+</div>
+
+<footer>
+    <p>Data: Morpho GraphQL · Fluid API · Euler Goldsky · Pendle API · Rates update every 60 min</p>
+    <p>Not financial advice. Always maintain a liquidation buffer.</p>
+</footer>
+
+<script>
+// ─── Constants ─────────────────────────────────────────────────────
+const REFRESH_MS = 5 * 60 * 1000; // 5 minutes
+const MAX_LOOPS = 15; // hard ceiling to prevent infinite loops
+// Targets are expressed as fraction of LLTV (not absolute borrow ratio)
+// borrow_ratio = (eff-1)/eff, asymptotes to LLTV as loops→∞
+// Safe = 80% of LLTV utilized  (e.g. 88% LLTV → stop at 70.4% borrow ratio)
+// Max  = 95% of LLTV utilized  (e.g. 88% LLTV → stop at 83.6% borrow ratio)
+const SAFE_UTIL_FRAC = 0.80; // fraction of LLTV for "Safe" column
+const MAX_UTIL_FRAC  = 0.95; // fraction of LLTV for "Max" column
+
+// Known curators per Morpho market uniqueKey prefix (from Morpho UI)
+const MORPHO_CURATORS = {
+    '0x958b40fcd0': ['Steakhouse', 'Re7', 'Gauntlet'],
+    '0x50d1b741a6': ['Hats Finance'],
+    '0x71c2954e00': ['Steakhouse', 'Gauntlet'],
+    '0xf4ab212f6f': ['Gauntlet'],         // PT-USDai Nov2025 (expired)
+    '0x7717f1e045': ['Steakhouse', 'Hats Finance'], // PT-sUSDai Feb2026 (expired)
+};
+
+// PT expiry dates (ISO) for label lookup
+const PT_EXPIRIES = {
+    '19FEB2026': '2026-02-19',
+    '20NOV2025': '2025-11-20',
+    '18JUN2026': '2026-06-18',
+    '15OCT2026': '2026-10-15',
+};
+
+// ─── Helpers ───────────────────────────────────────────────────────
+const fmt = (n, d=2) => (n == null ? '—' : n.toFixed(d) + '%');
+const MONTH_ABBR = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+// "sUSDai" + "2026-03-19" → "sUSDai-19MAR"
+const fmtPendleLabel = (underlying, expiry) => {
+    if (!expiry) return `${underlying} PT`;
+    const d = new Date(expiry + 'T00:00:00Z');
+    const day = String(d.getUTCDate()).padStart(2, '0');
+    const mon = MONTH_ABBR[d.getUTCMonth()];
+    return `${underlying}-${day}${mon}`;
+};
+const fmtTVL = n => {
+    if (!n) return '$0';
+    if (n >= 1e6) return '$' + (n/1e6).toFixed(2) + 'M';
+    if (n >= 1e3) return '$' + (n/1e3).toFixed(0) + 'K';
+    return '$' + Math.round(n);
+};
+
+function calcLoopAPY(baseAPY, borrowRate, ltv, loops) {
+    if (!ltv || ltv >= 1) return baseAPY;
+    const eff = (1 - Math.pow(ltv, loops)) / (1 - ltv);
+    return baseAPY * eff - borrowRate * (eff - 1);
+}
+
+function calcLoopsAtFrac(ltv, utilFrac) {
+    // Stop when borrow_ratio >= utilFrac * ltv
+    // borrow_ratio = (eff-1)/eff where eff = (1-ltv^n)/(1-ltv)
+    // This targets utilFrac of the LLTV asymptote
+    if (!ltv || ltv >= 1) return 1;
+    const target = utilFrac * ltv;
+    let n = 1;
+    while (n < MAX_LOOPS) {
+        const effNext = (1 - Math.pow(ltv, n + 1)) / (1 - ltv);
+        const borrowRatio = (effNext - 1) / effNext;
+        if (borrowRatio >= target) break;
+        n++;
+    }
+    return n;
+}
+
+function calcSafeMaxAPY(baseAPY, borrowRate, ltv) {
+    const loops = calcLoopsAtFrac(ltv, SAFE_UTIL_FRAC);
+    return { apy: calcLoopAPY(baseAPY, borrowRate, ltv, loops), loops };
+}
+
+function calcAggressiveMaxAPY(baseAPY, borrowRate, ltv) {
+    // Max multiplier = 1/(1-CF) — the theoretical ceiling Fluid/Morpho show in their UIs
+    // We use the fractional value directly (not integer loops) for the APY calc
+    // but display the floor integer for "Nx loops" label
+    const maxMult = 1 / (1 - ltv); // e.g. 8.33x for CF=88%
+    const apy = calcLoopAPY(baseAPY, borrowRate, ltv, maxMult);
+    // Display floor loops (8x not 8.33x) — the achievable integer step
+    const loops = Math.floor(maxMult);
+    return { apy, loops, maxMult };
+}
+
+function isExpired(dateStr) {
+    if (!dateStr) return false;
+    return new Date(dateStr) < new Date();
+}
+
+function ptExpiryFromSymbol(symbol) {
+    const m = symbol.match(/(\d{2}[A-Z]{3}\d{4})/);
+    if (!m) return null;
+    return PT_EXPIRIES[m[1]] || null;
+}
+
+function utilColor(util) {
+    if (util >= 0.95) return 'red';
+    if (util >= 0.85) return 'amber';
+    return '';
+}
+
+// ─── API Fetchers ──────────────────────────────────────────────────
+
+async function fetchMorphoMarkets() {
+    const query = `{
+        markets(where: {search: "USDai"}, first: 50) {
+            items {
+                uniqueKey
+                loanAsset { symbol }
+                collateralAsset { symbol }
+                lltv
+                state { borrowApy utilization supplyAssetsUsd liquidityAssetsUsd }
+                morphoBlue { chain { network id } }
+            }
+        }
+    }`;
+    const r = await fetch('https://blue-api.morpho.org/graphql', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query })
+    });
+    const d = await r.json();
+    const items = d?.data?.markets?.items || [];
+    const mapped = items.map(m => {
+        const col = m?.collateralAsset?.symbol || '?';
+        const loan = m?.loanAsset?.symbol || '?';
+        const lltv = (() => { const v = parseFloat(m.lltv||0); return v > 1 ? v/1e18 : v; })();
+        const borrow = (m.state?.borrowApy || 0) * 100;
+        const util = m.state?.utilization || 0;
+        const tvl = m.state?.supplyAssetsUsd || 0;
+        const liq = m.state?.liquidityAssetsUsd || 0;
+        const network = m.morphoBlue?.chain?.network || 'Arbitrum One';
+        const chainId = m.morphoBlue?.chain?.id || 42161;
+        const key = (m.uniqueKey||'').substring(0,10);
+        const expiry = ptExpiryFromSymbol(col);
+        const curators = MORPHO_CURATORS[key] || [];
+        return { protocol: 'Morpho', network, chainId, collateral: col, loan, lltv, borrowRate: borrow, utilization: util, tvl, liquidity: liq, expiry, curators, uniqueKey: m.uniqueKey, key };
+    });
+    // Deduplicate: keep largest market per (collateral, loan, network) pair
+    const dedupMap = {};
+    for (const m of mapped) {
+        const key = `${m.collateral}|${m.loan}|${m.network}`;
+        if (!dedupMap[key] || m.tvl > dedupMap[key].tvl) dedupMap[key] = m;
+    }
+    return Object.values(dedupMap).filter(m => m.tvl > 500);
+}
+
+async function fetchPendleAPYs() {
+    // Fetch Arbitrum (42161) and Plasma (chain 9745 on Pendle)
+    const chains = [42161, 9745];
+    const apyMap = {};
+    await Promise.all(chains.map(async chain => {
+        try {
+            const r = await fetch(`https://api-v2.pendle.finance/core/v1/${chain}/markets?limit=100`);
+            const d = await r.json();
+            (d.results || []).forEach(m => {
+                const underlying = (m?.underlyingAsset?.symbol || '').trim();
+                const expiry = (m?.expiry || '').substring(0, 10);
+                const implied = m?.impliedApy || 0;
+                const underlyingApy = m?.underlyingApy || 0;
+                const tvl = m?.liquidity?.usd || 0;
+                // Include all USDai/sUSDai markets, even expired (implied=0)
+                if (underlying !== 'USDai' && underlying !== 'sUSDai') return;
+                const key = `${underlying}|${expiry}`;
+                // Keep highest TVL entry per underlying+expiry combo
+                if (!apyMap[key] || tvl > (apyMap[key].tvl || 0)) {
+                    apyMap[key] = {
+                        ptApy: parseFloat((implied * 100).toFixed(2)),
+                        underlyingApy: parseFloat((underlyingApy * 100).toFixed(2)),
+                        tvl, chain, expiry, underlying,
+                        marketAddress: m.address || null
+                    };
+                }
+            });
+        } catch(e) {}
+    }));
+    return apyMap;
+}
+
+async function fetchFluidVaults() {
+    // Fetch all three chains: Arbitrum (42161), Plasma (9745), Base (8453)
+    const FLUID_CHAINS = [
+        { id: 42161, name: 'Arbitrum' },
+        { id: 9745,  name: 'Plasma'   },
+        { id: 8453,  name: 'Base'     },
+    ];
+
+    function parseFluidVault(v, chainName, chainId) {
+        const s = v.supplyToken || {};
+        const b = v.borrowToken || {};
+        const s0 = (s.token0 || {}).symbol || '';
+        const s1 = (s.token1 || {}).symbol || '';
+        const b0 = (b.token0 || {}).symbol || '';
+        const b1 = (b.token1 || {}).symbol || '';
+        const allTokens = (s0+s1+b0+b1).toLowerCase();
+        if (!allTokens.includes('susdai') && !allTokens.includes('usdai')) return null;
+
+        const isSmartCollateral = !!s1; // paired LP vault
+        const s0dec = parseInt((s.token0 || {}).decimals || 18);
+        const s1dec = parseInt((s.token1 || {}).decimals || 6);
+        const b0dec = parseInt((b.token0 || {}).decimals || 6);
+        const s0price = parseFloat((s.token0 || {}).price || 0);
+        const s1price = parseFloat((s.token1 || {}).price || 1);
+        // sUSDai staking APR in basis points (from Fluid token data)
+        const stakingAprBps = parseInt((s.token0 || {}).stakingApr || 0);
+        const susdaiAPR = stakingAprBps / 100; // bps → %
+
+        // ── TVL ──────────────────────────────────────────────────────────
+        // Smart Collateral: liquiditySupplyData has both token0 (18dec) and token1 (native dec)
+        // supplyDexData reserves are 18-dec normalized for both tokens
+        // Single-sided: liquiditySupplyData.token0.supply (authoritative on-chain supply, 18dec)
+        let tvlUsd = 0;
+        let smartColAPY = null; // computed base APY for smart collateral vaults
+        if (isSmartCollateral) {
+            const lsd = v.liquiditySupplyData || {};
+            const t0usd = Number((lsd.token0 || {}).supply || 0) / 1e18 * s0price;
+            const t1usd = Number((lsd.token1 || {}).supply || 0) / Math.pow(10, s1dec) * s1price;
+            tvlUsd = t0usd + t1usd;
+            if (tvlUsd > 0) {
+                // Smart Collateral base APY = weighted sUSDai rebasing yield + DEX trading fees
+                // sUSDai only earns on its portion; stable earns nothing
+                const pctSUSDai = t0usd / tvlUsd;
+                const sr = v.supplyRate || {};
+                const dexTradingBps = parseInt((sr.dex || {}).trading || 0);
+                smartColAPY = susdaiAPR * pctSUSDai + dexTradingBps / 100;
+            }
+        } else {
+            const lsd = (v.liquiditySupplyData || {}).token0 || {};
+            tvlUsd = Number(lsd.supply || v.totalSupply || 0) / 1e18 * s0price;
+        }
+        if (tvlUsd < 1000) return null; // skip dust
+
+        // ── Utilization & Available Liquidity ────────────────────────────
+        // liquidityBorrowData gives authoritative borrow vs limit figures
+        const lbd = (v.liquidityBorrowData || {}).token0 || {};
+        const borrowRaw = Number(lbd.borrow || v.totalBorrow || 0);
+        const limitRaw  = Number(lbd.borrowLimit || v.borrowLimit || 0);
+        const availRaw  = Number(lbd.borrowableUntilLimit || v.borrowable || 0);
+        const borrowUsd = borrowRaw / Math.pow(10, b0dec);
+        const limitUsd  = limitRaw  / Math.pow(10, b0dec);
+        const availUsd  = availRaw  / Math.pow(10, b0dec);
+        const utilization = limitUsd > 0 ? Math.min(borrowUsd / limitUsd, 1) : null;
+
+        // ── Borrow Rate ──────────────────────────────────────────────────
+        // borrowRate.liquidity.token0 in basis points → %
+        const borrowObj = v.borrowRate || {};
+        let borrowRate = 0;
+        if (typeof borrowObj === 'object') {
+            const liq = borrowObj.liquidity || {};
+            borrowRate = Math.max(parseInt(liq.token0||0), parseInt(liq.token1||0)) / 100;
+        }
+
+        const cf = (v.collateralFactor || 0) / 10000;
+        const lt = (v.liquidationThreshold || 0) / 10000;
+        const isRebasing = allTokens.includes('susdai');
+        const colLabel = s1 ? `${s0}/${s1}` : s0;
+        const loanLabel = b1 ? `${b0}/${b1}` : b0;
+
+        // Single-sided Fluid supply APY (bps → %) — only for non-smart-collateral
+        const supplyObj = v.supplyRate || {};
+        let fluidSupplyAPY = null;
+        if (!isSmartCollateral && isRebasing && typeof supplyObj === 'object') {
+            const liq = supplyObj.liquidity || {};
+            const raw = Math.max(parseInt(liq.token0||0), parseInt(liq.token1||0));
+            if (raw > 0) fluidSupplyAPY = raw / 100;
+        }
+
+        return {
+            protocol: 'Fluid',
+            network: chainName,
+            collateral: colLabel,
+            loan: loanLabel,
+            lltv: cf,
+            ltThreshold: lt,
+            borrowRate,
+            isRebasing,
+            fluidSupplyAPY,
+            smartColAPY,    // composite base APY for Smart Collateral vaults
+            tvl: tvlUsd,
+            utilization,
+            liquidity: availUsd,
+            curators: [],
+            fluidVaultAddress: v.address || null,
+            fluidChainId: chainId,
+            link: `https://fluid.instadapp.io/dashboard/${chainId}`
+        };
+    }
+
+    const results = [];
+    await Promise.all(FLUID_CHAINS.map(async ({ id, name }) => {
+        try {
+            const r = await fetch(`https://api.fluid.instadapp.io/v2/${id}/vaults`);
+            const d = await r.json();
+            for (const v of (Array.isArray(d) ? d : [])) {
+                const parsed = parseFluidVault(v, name, id);
+                if (parsed) results.push(parsed);
+            }
+        } catch(e) { /* skip chain on error */ }
+    }));
+
+    return results.sort((a,b) => b.tvl - a.tvl);
+}
+
+async function fetchEulerMarkets() {
+    // Euler v2: collateral vaults (sUSDai, PT-*) and loan vaults (USDC/USDT) are separate.
+    // Strategy: dynamically discover all collateral vaults with sUSDai/USDai/PT-* in symbol,
+    // then find which loan vaults list them as accepted collateral.
+    // No hardcoded vault lists — new markets auto-appear when Euler adds them.
+    const GOLDSKY_BASE = 'https://api.goldsky.com/api/public/project_cm4iagnemt1wp01xn4gh1agft/subgraphs';
+    const APY_DIV = 1e25;
+    const TVL_MIN = 1000; // skip dust vaults
+
+    // Stablecoins we care about as loan assets (by symbol fragment) — USDe excluded (not a stablecoin loop)
+    const LOAN_SYMBOLS = ['USDC', 'USDT0', 'USDT', 'USDai'];
+    // Loan assets to explicitly exclude
+    const LOAN_EXCLUDE = ['USDe', 'sUSDe', 'USR', 'wstUSR', 'PENDLE'];
+
+    // Parse PT expiry from vault symbol e.g. "ePT-sUSDai-19MAR2026-2" → "2026-03-19"
+    const MONTH_MAP = { JAN:'01',FEB:'02',MAR:'03',APR:'04',MAY:'05',JUN:'06',
+                        JUL:'07',AUG:'08',SEP:'09',OCT:'10',NOV:'11',DEC:'12' };
+    function parseExpiry(symbol) {
+        const m = symbol.match(/(\d{2})([A-Z]{3})(\d{4})/);
+        if (!m) return null;
+        return `${m[3]}-${MONTH_MAP[m[2]] || '01'}-${m[1]}`;
+    }
+
+    // Derive clean collateral label from vault symbol
+    // e.g. "ePT-sUSDai-19MAR2026-2" → "PT-sUSDai 19MAR2026"
+    // e.g. "esUSDai-1" → "sUSDai"
+    function labelFromSymbol(sym) {
+        if (sym.startsWith('ePT-')) {
+            const inner = sym.replace(/^ePT-/, '').replace(/-\d+$/, ''); // strip leading "ePT-" and trailing "-N"
+            return `PT-${inner}`;
+        }
+        return sym.replace(/^e/, '').replace(/-\d+$/, ''); // strip "e" prefix and "-N" suffix
+    }
+
+    const results = [];
+
+    await Promise.all([
+        { network: 'Arbitrum', subgraph: `${GOLDSKY_BASE}/euler-v2-arbitrum/latest/gn` },
+        { network: 'Plasma',   subgraph: `${GOLDSKY_BASE}/euler-v2-plasma/latest/gn`   },
+    ].map(async ({ network, subgraph }) => {
+        try {
+            // Step 1: Discover all sUSDai/USDai collateral vaults with meaningful TVL
+            const discoverQ = `{
+                eulerVaults(
+                    first: 100,
+                    where: { or: [
+                        { symbol_contains: "sUSDai" },
+                        { symbol_contains: "USDai" }
+                    ]}
+                ) {
+                    id symbol name
+                    collaterals { id symbol name }
+                    state { totalBorrows cash borrowApy }
+                }
+            }`;
+            const dr = await fetch(subgraph, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ query: discoverQ })
+            });
+            const dd = await dr.json();
+            const allVaults = dd?.data?.eulerVaults || [];
+
+            // Separate collateral vaults (sUSDai/PT-* supply-side) from loan vaults (USDC/USDT borrow-side)
+            // Collateral vaults: symbol starts with "esUSDai", "eUSDai", "ePT-sUSDai", "ePT-USDai"
+            // Loan vaults: asset is USDC/USDT/USDT0 — identified by symbol
+            const colVaults = allVaults.filter(v => {
+                const s = v.symbol;
+                const cash = BigInt(v.state?.cash || 0);
+                const borrows = BigInt(v.state?.totalBorrows || 0);
+                const tvl = Number(cash + borrows) / 1e18;
+                if (tvl < TVL_MIN) return false;
+                return s.startsWith('esUSDai') || s.startsWith('eUSDai') || s.startsWith('ePT-sUSDai') || s.startsWith('ePT-USDai');
+            });
+
+            const loanVaults = allVaults.filter(v => {
+                return LOAN_SYMBOLS.some(ls => v.symbol.includes(ls)) && !v.symbol.includes('sUSDai') && !v.symbol.startsWith('ePT-');
+            });
+
+            // Step 2: Find loan vaults that accept our collateral vaults
+            // collaterals_contains: returns loan vaults that accept AT LEAST ONE of our col vault IDs.
+            // We query one col vault at a time so we know exactly which col vault each loan vault serves.
+            const colToLoans = {};
+            const colIds = colVaults.map(v => v.id.toLowerCase());
+            await Promise.all(colIds.map(async (cid) => {
+                const loanQ = `{
+                    eulerVaults(
+                        first: 20,
+                        where: { collaterals_contains: ["${cid}"] }
+                    ) {
+                        id symbol
+                        state { totalBorrows cash borrowApy }
+                    }
+                }`;
+                const lr = await fetch(subgraph, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ query: loanQ })
+                });
+                const ld = await lr.json();
+                const loanVaults = ld?.data?.eulerVaults || [];
+                // Filter to only stablecoin loan vaults with actual liquidity
+                const filtered = loanVaults.filter(lv => {
+                    const sym = lv.symbol.replace(/^e/, '').replace(/-\d+$/, '');
+                    const loanLiq = BigInt(lv.state?.cash || 0) + BigInt(lv.state?.totalBorrows || 0);
+                    return loanLiq > 0n &&
+                           LOAN_SYMBOLS.some(ls => sym.startsWith(ls)) &&
+                           !LOAN_EXCLUDE.some(ex => sym.includes(ex));
+                });
+                if (filtered.length > 0) {
+                    colToLoans[cid] = filtered;
+                }
+            }));
+
+            // Step 4: Build market pairs — one row per (collateral vault, loan vault) pair
+            // Deduplicate by (collateralId, loanId) to avoid duplicate rows
+            const seen = new Set();
+            for (const cv of colVaults) {
+                const cid = cv.id.toLowerCase();
+                const loans = colToLoans[cid] || [];
+                const cash = BigInt(cv.state?.cash || 0);
+                const borrows = BigInt(cv.state?.totalBorrows || 0);
+                const tvl = Number(cash + borrows) / 1e18;
+
+                for (const lv of loans) {
+                    const pairKey = `${cid}:${lv.id.toLowerCase()}`;
+                    if (seen.has(pairKey)) continue;
+                    seen.add(pairKey);
+
+                    const loanSymbol = lv.symbol.replace(/^e/, '').replace(/-\d+$/, '');
+                    const collateralLabel = labelFromSymbol(cv.symbol);
+                    const expiry = parseExpiry(cv.symbol);
+
+                    // LTV: check if loanVault's state has LTV info — fallback to known values
+                    // sUSDai→USDC typically 91.5%, PT-sUSDai 88%, PT-USDai 94%
+                    const isSUSDai = cv.symbol.includes('sUSDai') && !cv.symbol.includes('PT-');
+                    const isUSDai  = cv.symbol.includes('USDai')  && !cv.symbol.includes('PT-') && !cv.symbol.includes('sUSDai');
+                    const isPTsUSDai = cv.symbol.includes('PT-') && cv.symbol.includes('sUSDai');
+                    const isPTuUSDai = cv.symbol.includes('PT-') && cv.symbol.includes('USDai') && !cv.symbol.includes('sUSDai');
+                    const lltv = isSUSDai ? 0.915 : isPTsUSDai ? 0.88 : isPTuUSDai ? 0.94 : isUSDai ? 0.94 : 0.85;
+
+                    const borrowRate = parseFloat(lv.state?.borrowApy || 0) / APY_DIV;
+
+                    // Skip escrow-only pairs: if borrow rate is 0 the loan vault has no active
+                    // interest rate model (common for escrow vaults that only serve as collateral).
+                    // These can't be looped and show misleading 0% borrow / inflated APY numbers.
+                    if (borrowRate === 0) continue;
+
+                    const loanCash   = BigInt(lv.state?.cash || 0);
+                    const loanBorrows = BigInt(lv.state?.totalBorrows || 0);
+                    const utilization = (loanCash + loanBorrows) > 0n
+                        ? Number(loanBorrows) / Number(loanCash + loanBorrows)
+                        : null;
+
+                    results.push({
+                        protocol: 'Euler', network,
+                        collateral: collateralLabel, loan: loanSymbol,
+                        lltv, borrowRate, tvl, utilization,
+                        expiry: expiry || null, curators: [],
+                        eulerVaultId: lv.id.toLowerCase(),
+                        eulerNetwork: network,
+                        link: `https://app.euler.finance/vault/${cv.id}?network=${network.toLowerCase()}`
+                    });
+                }
+            }
+        } catch(e) { console.warn('Euler fetch failed for', network, e); }
+    }));
+
+    // Global dedup: if same (collateral label, loan) pair exists on multiple networks, keep highest TVL
+    const globalDedup = {};
+    for (const m of results.sort((a,b) => b.tvl - a.tvl)) {
+        const key = `${m.collateral}|${m.loan}`;
+        if (!globalDedup[key]) globalDedup[key] = m;
+    }
+    return Object.values(globalDedup).sort((a, b) => b.tvl - a.tvl);
+}
+
+async function fetchProtocolStats() {
+    // Returns { tvl, sUSDaiAPY } from DeFiLlama
+    try {
+        const [tvlRes, poolsRes] = await Promise.all([
+            fetch('https://api.llama.fi/tvl/usd-ai'),
+            fetch('https://yields.llama.fi/pools')
+        ]);
+        const tvl = await tvlRes.json();
+        const poolsData = await poolsRes.json();
+
+        // sUSDai APY: find highest-TVL usd-ai pool with SUSDAI on Arbitrum
+        const susdaiPools = (poolsData.data || []).filter(p =>
+            p.project === 'usd-ai' &&
+            (p.symbol || '').toUpperCase().includes('SUSDAI') &&
+            p.chain === 'Arbitrum' &&
+            p.tvlUsd > 0
+        );
+        susdaiPools.sort((a, b) => b.tvlUsd - a.tvlUsd);
+        const sUSDaiAPY = susdaiPools[0]?.apy || null;
+
+        return { tvl: typeof tvl === 'number' ? tvl : null, sUSDaiAPY };
+    } catch(e) { return { tvl: null, sUSDaiAPY: null }; }
+}
+
+// ─── Renderers ────────────────────────────────────────────────────
+
+function normalizeChain(network) {
+    if (!network) return 'Arbitrum';
+    const n = network.toLowerCase();
+    if (n.includes('arbitrum')) return 'Arbitrum';
+    if (n.includes('plasma')) return 'Plasma';
+    if (n.includes('base')) return 'Base';
+    if (n.includes('uni')) return 'Unichain';
+    return network;
+}
+
+function collateralGroup(collateral) {
+    if (!collateral) return 'other';
+    const c = collateral.toLowerCase();
+    if (c.startsWith('pt-s') || c.includes('pt-susdai')) return 'PT-sUSDai';
+    if (c.startsWith('pt-u') || c.includes('pt-usdai')) return 'PT-USDai';
+    if (c.includes('susdai')) return 'sUSDai';
+    if (c.includes('usdai')) return 'USDai';
+    return 'other';
+}
+
+function colDotClass(collateral) {
+    if (!collateral) return 'other';
+    const c = collateral.toLowerCase();
+    if (c.startsWith('pt-s') || c.includes('pt-susdai')) return 'pt-susdai';
+    if (c.startsWith('pt-u') || c.includes('pt-usdai')) return 'pt-usdai';
+    if (c.includes('susdai')) return 'susdai';
+    if (c.includes('usdai')) return 'usdai';
+    return 'other';
+}
+
+// Allo™ live rates — fetched from https://api.usd.ai/usdai/wallet/rates
+// Keyed by slug matching our markets; updated on load
+let ALLO_RATES = {};
+
+async function fetchAlloRates() {
+    try {
+        const r = await fetch('https://api.usd.ai/usdai/wallet/rates?address=0x0000000000000000000000000000000000000000');
+        if (!r.ok) return;
+        ALLO_RATES = await r.json();
+    } catch (e) { console.warn('Allo rates fetch failed:', e); }
+}
+
+// Allo™ multiplier: collateral asset × protocol → Allo points multiplier
+// Source: https://api.usd.ai/usdai/wallet/rates (live)
+// Fallback rules (per Samuel):
+//   USDai collateral = 5x, sUSDai = 2x, PTs = no multiplier
+function alloMultiplier(collateral, protocol, isPT) {
+    if (isPT) return null;
+    const col = (collateral || '').toLowerCase();
+    const proto = (protocol || '').toLowerCase();
+
+    // Detect Smart Collateral (paired LP) vaults: collateral contains '/' e.g. sUSDai/USDC
+    const isSmartCollateral = col.includes('/');
+
+    // Map to live rate keys
+    let rateKey = null;
+    if (col.includes('susdai') && !col.includes('pt-')) {
+        if (proto === 'euler') rateKey = 'susdai_euler_arbitrum';
+        else if (proto === 'morpho') rateKey = 'susdai_morpho_collateral_arbitrum';
+        else if (proto === 'fluid') rateKey = isSmartCollateral ? null : 'susdai_fluid_lending_arbitrum'; // Smart Collateral sUSDai LPs → 12x (hardcoded, no separate API key)
+        else rateKey = 'susdai_arbitrum';
+    } else if (col.includes('usdai') && !col.includes('pt-')) {
+        if (proto === 'euler') rateKey = 'usdai_euler_arbitrum';
+        else if (proto === 'fluid') rateKey = isSmartCollateral ? 'usdai_fluid_vault_double_arbitrum' : 'usdai_fluid_vault_single_arbitrum';
+        else if (proto === 'morpho') rateKey = 'usdai_arbitrum';
+        else rateKey = 'usdai_arbitrum';
+    }
+
+    // Smart Collateral (paired LP) vaults on Fluid
+    // Updated Apr 7, 2026: USDai LP Fluid DEX 12x → 16x; sUSDai unchanged
+    if (proto === 'fluid' && isSmartCollateral && col.includes('usdai') && !col.includes('susdai')) return '16x';
+    if (proto === 'fluid' && isSmartCollateral) return '12x'; // sUSDai smart collateral unchanged
+
+    // Use live rate if available
+    if (rateKey && ALLO_RATES[rateKey] != null) {
+        const val = ALLO_RATES[rateKey];
+        if (val <= 0) return null;
+        return `${val}x`;
+    }
+
+    // Fallback (if Allo API hasn't loaded yet)
+    // Updated Apr 7, 2026: USDai multipliers increased across the board
+    if (proto === 'fluid' && col.includes('susdai')) return '6x';
+    if (proto === 'fluid' && isSmartCollateral && col.includes('usdai')) return '16x'; // LP Fluid DEX
+    if (proto === 'fluid' && col.includes('usdai'))  return '8x';  // Supply: 5x → 8x
+    if (col.includes('susdai')) return '2x';
+    if (col.includes('usdai'))  return '8x';  // Buy/Hold + supply: 5x → 8x
+    return null;
+}
+
+function netLogoHtml(network) {
+    const n = normalizeChain(network);
+    const logos = {
+        Arbitrum: { cls: 'net-arb',  src: 'https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/arbitrum/info/logo.png', fb: 'ARB' },
+        Plasma:   { cls: 'net-plas', src: 'https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/plasma/info/logo.png',    fb: 'PLS' },
+        Base:     { cls: 'net-base', src: 'https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/base/info/logo.png',       fb: 'BASE' },
+        Unichain: { cls: 'net-uni',  src: 'https://icons.llamao.fi/icons/chains/rsz_unichain.jpg',                                           fb: 'UNI' },
+    };
+    const l = logos[n] || { cls: 'net-other', src: '', fb: n.substring(0,3).toUpperCase() };
+    const img = l.src ? `<img src="${l.src}" alt="${n}" onerror="this.style.display='none';this.parentNode.textContent='${l.fb}'">` : l.fb;
+    return `<span class="net-logo ${l.cls}" title="${n}">${img}</span>`;
+}
+
+function renderLoopCard(m, baseAPY) {
+    const ltv = m.lltv || 0.85;
+    const borrow = m.borrowRate;
+    const conserv = calcSafeMaxAPY(baseAPY, borrow, ltv);
+    const aggr = calcAggressiveMaxAPY(baseAPY, borrow, ltv);
+    const spread = baseAPY - borrow;
+    const isNegSpread = spread < 0;
+    const expired = isExpired(m.expiry);
+    const isSmall = (m.tvl || 0) < 100000;
+    const util = m.utilization;
+    const uc = utilColor(util);
+    const rowId = `row-${m.protocol}-${m.collateral}-${m.network}`.replace(/[^a-zA-Z0-9-]/g,'_');
+    const detailId = `det-${rowId}`;
+
+    const _morphoNetwork = m.network?.includes('Base') ? 'base' : 'arbitrum';
+    const protocolLink = m.link || (m.protocol === 'Morpho'
+        ? (m.uniqueKey
+            ? `https://app.morpho.org/${_morphoNetwork}/market/${m.uniqueKey}`
+            : `https://app.morpho.org/markets?network=${_morphoNetwork}`)
+        : m.protocol === 'Fluid'
+        ? `https://fluid.instadapp.io/dashboard/${m.fluidChainId || 42161}`
+        : 'https://app.euler.finance/');
+
+    const ltvLabel = m.ltThreshold ? `CF / LT` : `LLTV`;
+    const ltvValue = m.ltThreshold
+        ? `${(ltv*100).toFixed(0)}% / ${(m.ltThreshold*100).toFixed(0)}%`
+        : `${(ltv*100).toFixed(0)}%`;
+    const spreadFmt = (spread >= 0 ? '+' : '') + spread.toFixed(2) + '%';
+    const spreadCls = isNegSpread ? 'red' : 'green';
+
+    const curatorsDetail = m.curators?.length
+        ? `<div class="detail-item"><div class="detail-label">Curators</div><div class="detail-value" style="font-size:0.75rem">${m.curators.join(', ')}</div></div>`
+        : '';
+
+    const isPTCollateral = /^PT-/i.test(m.collateral || '');
+    const alloMult = alloMultiplier(m.collateral, m.protocol, isPTCollateral);
+    const badgesHtml = [
+        expired ? '<span class="badge badge-expired">Expired</span>' : '',
+        alloMult ? (() => {
+            const n = parseFloat(alloMult);
+            const cls = n <= 2 ? 'badge-allo-2' : n <= 6 ? 'badge-allo-5' : 'badge-allo-12';
+            return `<span class="badge ${cls}">${alloMult} Allo™</span>`;
+        })() : '',
+
+        uc === 'red' ? '<span class="badge badge-warning">⚠ High Util</span>' : '',
+    ].join('');
+
+    const rowCls = `mrow${expired ? ' expired' : isNegSpread ? ' negative-spread' : ''}`;
+
+    return `
+    <tr class="${rowCls}" id="${rowId}"
+        data-expired="${expired}" data-negative="${isNegSpread}" data-small="${isSmall}"
+        data-chain="${normalizeChain(m.network)}" data-collateral="${collateralGroup(m.collateral)}"
+        data-unique-key="${m.uniqueKey || ''}" data-base-apy="${baseAPY.toFixed(4)}" data-ltv="${ltv.toFixed(4)}" data-chain-id="${m.chainId || 42161}"
+        data-protocol="${m.protocol || ''}" data-euler-vault-id="${m.eulerVaultId || ''}" data-euler-network="${m.eulerNetwork || ''}"
+        data-fluid-vault-address="${m.fluidVaultAddress || ''}" data-fluid-chain-id="${m.fluidChainId || 42161}" 
+        onclick="toggleDetail('${detailId}', this)">
+        <td class="chevron-cell"><span class="chevron">▶</span></td>
+        <td class="center col-net">${netLogoHtml(m.network)}</td>
+        <td>
+            <span class="col-name">${m.collateral}</span>
+            <span class="col-sep">/</span>
+            <span class="col-loan-name">${m.loan}</span>
+            ${badgesHtml}
+        </td>
+        <td class="right"><span class="borrow-rate">${fmt(borrow)}</span></td>
+        <td class="right col-util">${util != null ? `<span class="util-pct${uc === 'red' ? ' util-red' : uc === 'amber' ? ' util-amber' : ''}">${(util*100).toFixed(0)}%</span>` : '—'}</td>
+        <td class="right col-liq liquidity-cell">${m.liquidity != null && m.liquidity > 0 ? fmtTVL(m.liquidity) : (m.tvl > 0 ? fmtTVL(m.tvl * (1-(util||0.8))) : '—')}</td>
+        <td class="right">
+            <div class="apy-safe${conserv.apy < 0 ? ' neg' : ''}">${fmt(conserv.apy)}</div>
+            <div class="apy-sub">${conserv.loops}x loops</div>
+        </td>
+        <td class="right">
+            <div class="apy-max${aggr.apy < 0 ? ' neg' : ''}">${fmt(aggr.apy)}</div>
+            <div class="apy-sub">${aggr.loops}x loops</div>
+        </td>
+        <td class="center col-action">
+            <a href="${protocolLink}" target="_blank" class="deposit-btn" onclick="event.stopPropagation()">Deposit →</a>
+        </td>
+    </tr>
+    <tr class="detail-row" id="${detailId}">
+        <td colspan="9">
+            <div class="detail-inner">
+                <div class="detail-item"><div class="detail-label">Base APY</div><div class="detail-value${baseAPY > 0 ? ' green' : ''}">${fmt(baseAPY)}</div></div>
+                <div class="detail-item"><div class="detail-label">Spread</div><div class="detail-value ${spreadCls}">${spreadFmt}</div></div>
+                <div class="detail-item"><div class="detail-label">${ltvLabel}</div><div class="detail-value">${ltvValue}</div></div>
+                <div class="detail-item"><div class="detail-label">Market Size</div><div class="detail-value">${fmtTVL(m.tvl)}</div></div>
+                ${curatorsDetail}
+                <div class="detail-item"><div class="detail-label">Util</div><div class="detail-value">${util != null ? (util*100).toFixed(0)+'%' : '—'}</div></div>
+                <div class="detail-item"><div class="detail-label">Liquidity</div><div class="detail-value">${m.liquidity != null && m.liquidity > 0 ? fmtTVL(m.liquidity) : (m.tvl > 0 ? fmtTVL(m.tvl * (1-(util||0.8))) : '—')}</div></div>
+                <div class="detail-deposit-mobile"><a href="${protocolLink}" target="_blank" class="deposit-btn" onclick="event.stopPropagation()">Deposit →</a></div>
+
+                ${(m.uniqueKey || m.eulerVaultId || m.fluidVaultAddress) ? `<div class="history-chart-wrap">
+                    <div class="history-chart-title">30-Day Rate History</div>
+                    <div id="hchart-${rowId}" class="history-canvas-wrap"><div class="chart-loading">Expand to load…</div></div>
+                </div>` : ''}
+            </div>
+        </td>
+    </tr>`;
+}
+
+function renderPendleCard(p) {
+    const expired = isExpired(p.expiry);
+    const network = p.chain === 42161 ? 'Arbitrum' : 'Plasma';
+    const rowId = `row-pendle-${p.underlying}-${p.expiry}`.replace(/[^a-zA-Z0-9-]/g,'_');
+    const detailId = `det-${rowId}`;
+    return `
+    <tr class="mrow${expired ? ' expired' : ''}" id="${rowId}" data-expired="${expired}"
+        data-protocol="Pendle" data-pendle-market="${p.marketAddress || ''}" data-pendle-chain="${p.chain || 42161}"
+        data-pendle-underlying-apy="${(p.underlyingApy||0).toFixed(4)}"
+        onclick="toggleDetail('${detailId}', this)">
+        <td class="chevron-cell"><span class="chevron">▶</span></td>
+        <td class="center col-net">${netLogoHtml(network)}</td>
+        <td>
+            <span class="col-name">${fmtPendleLabel(p.underlying, p.expiry)}</span>${expired ? ' <span class="badge badge-expired">Expired</span>' : ''}
+        </td>
+        <td class="right"><span class="apy-safe${p.ptApy < 0 ? ' neg' : ''}">${fmt(p.ptApy)}</span></td>
+        <td class="right underlying-apy-cell col-util">${fmt(p.underlyingApy)}</td>
+        <td class="right col-liq liquidity-cell">${fmtTVL(p.tvl)}</td>
+        <td class="center col-action">
+            <a href="${p.marketAddress ? `https://app.pendle.finance/trade/markets/${p.marketAddress}/swap?chain=${p.chain === 9745 ? 'plasma' : 'arbitrum'}` : 'https://app.pendle.finance/trade/markets'}" target="_blank" class="deposit-btn" onclick="event.stopPropagation()">Trade →</a>
+        </td>
+    </tr>
+    <tr class="detail-row" id="${detailId}">
+        <td colspan="7">
+            <div class="detail-inner">
+                <div class="detail-item"><div class="detail-label">Fixed PT APY</div><div class="detail-value green">${fmt(p.ptApy)}</div></div>
+                <div class="detail-item"><div class="detail-label">Underlying APY</div><div class="detail-value">${fmt(p.underlyingApy)}</div></div>
+                <div class="detail-item"><div class="detail-label">Pool TVL</div><div class="detail-value">${fmtTVL(p.tvl)}</div></div>
+
+                ${p.marketAddress ? `<div class="history-chart-wrap">
+                    <div class="history-chart-title">30-Day PT Fixed Yield History</div>
+                    <div id="hchart-${rowId}" class="history-canvas-wrap"><div class="chart-loading">Expand to load…</div></div>
+                </div>` : ''}
+            </div>
+        </td>
+    </tr>`;
+}
+
+
+// ─── Mobile Card View ─────────────────────────────────────────────
+
+function renderLoopCardMobile(m, baseAPY) {
+    const ltv = m.lltv || 0.85;
+    const borrow = m.borrowRate;
+    const conserv = calcSafeMaxAPY(baseAPY, borrow, ltv);
+    const aggr = calcAggressiveMaxAPY(baseAPY, borrow, ltv);
+    const spread = baseAPY - borrow;
+    const isNegSpread = spread < 0;
+    const expired = isExpired(m.expiry);
+    const isSmall = (m.tvl || 0) < 100000;
+    const util = m.utilization;
+    const uc = utilColor(util);
+    const isPTCollateral = /^PT-/i.test(m.collateral || '');
+    const alloMult = alloMultiplier(m.collateral, m.protocol, isPTCollateral);
+
+    const _morphoNetwork2 = m.network?.includes('Base') ? 'base' : 'arbitrum';
+    const protocolLink = m.link || (m.protocol === 'Morpho'
+        ? (m.uniqueKey
+            ? `https://app.morpho.org/${_morphoNetwork2}/market/${m.uniqueKey}`
+            : `https://app.morpho.org/markets?network=${_morphoNetwork2}`)
+        : m.protocol === 'Fluid'
+        ? `https://fluid.instadapp.io/dashboard/${m.fluidChainId || 42161}`
+        : 'https://app.euler.finance/');
+
+    const protocolColor = m.protocol === 'Morpho' ? '#2470FF' : m.protocol === 'Fluid' ? '#00A3FF' : '#E84040';
+
+    const badgesHtml = [
+        expired ? '<span class="badge badge-expired">Expired</span>' : '',
+        alloMult ? (() => {
+            const n = parseFloat(alloMult);
+            const cls = n <= 2 ? 'badge-allo-2' : n <= 6 ? 'badge-allo-5' : 'badge-allo-12';
+            return `<span class="badge ${cls}">${alloMult} Allo™</span>`;
+        })() : '',
+        uc === 'red' ? '<span class="badge badge-warning">⚠ High Util</span>' : '',
+    ].filter(Boolean).join('');
+
+    const cardCls = ['market-card',
+        expired ? 'expired' : '',
+        isNegSpread ? 'negative-spread' : '',
+    ].filter(Boolean).join(' ');
+
+    return `<div class="${cardCls}"
+        data-expired="${expired}" data-negative="${isNegSpread}" data-small="${isSmall}"
+        data-chain="${normalizeChain(m.network)}" data-collateral="${collateralGroup(m.collateral)}">
+        <div class="card-top-row">
+            <div class="card-pair">
+                <span>${m.collateral}</span><span style="color:#c0b0a0;margin:0 2px">/</span><span class="card-loan">${m.loan}</span>
+            </div>
+            <div class="card-header-right">
+                ${badgesHtml}
+                ${netLogoHtml(m.network)}
+                <a href="${protocolLink}" target="_blank" class="card-arrow" onclick="event.stopPropagation()">↗</a>
+            </div>
+        </div>
+        <div class="card-stats">
+            <div class="card-stat">
+                <div class="card-stat-label">Safe APY</div>
+                <div class="card-stat-safe${conserv.apy < 0 ? ' neg' : ''}">${fmt(conserv.apy)}</div>
+                <div class="card-stat-sub">${conserv.loops}x loops</div>
+            </div>
+            <div class="card-stat">
+                <div class="card-stat-label">Max APY</div>
+                <div class="card-stat-max${aggr.apy < 0 ? ' neg' : ''}">${fmt(aggr.apy)}</div>
+                <div class="card-stat-sub">${aggr.loops}x loops</div>
+            </div>
+            <div class="card-stat">
+                <div class="card-stat-label">Borrow</div>
+                <div class="card-stat-borrow">${fmt(borrow)}</div>
+                <div class="card-stat-sub">${util != null ? (util*100).toFixed(0)+'% util' : '—'}</div>
+            </div>
+            <div class="card-stat">
+                <div class="card-stat-label">Liquidity</div>
+                <div class="card-stat-liq">${m.liquidity != null && m.liquidity > 0 ? fmtTVL(m.liquidity) : (m.tvl > 0 ? fmtTVL(m.tvl * (1-(util||0.8))) : '—')}</div>
+                <div class="card-stat-sub">available</div>
+            </div>
+        </div>
+    </div>`;
+}
+
+function renderPendleCardMobile(p) {
+    const expired = isExpired(p.expiry);
+    const network = p.chain === 42161 ? 'Arbitrum' : 'Plasma';
+    const cardCls = ['market-card', expired ? 'expired' : ''].filter(Boolean).join(' ');
+    const tradeLink = p.marketAddress
+        ? `https://app.pendle.finance/trade/markets/${p.marketAddress}/swap?chain=${p.chain === 9745 ? 'plasma' : 'arbitrum'}`
+        : 'https://app.pendle.finance/trade/markets';
+    return `<div class="${cardCls}"
+        data-expired="${expired}" data-negative="false" data-small="${(p.tvl||0) < 100000}"
+        data-chain="${normalizeChain(network)}" data-collateral="PT-${p.underlying?.includes('susdai') ? 'sUSDai' : 'USDai'}">
+        <div class="card-top-row">
+            <div class="card-pair">
+                <span>${fmtPendleLabel(p.underlying, p.expiry)}</span>
+                ${expired ? '<span class="badge badge-expired">Expired</span>' : ''}
+
+            </div>
+            <div class="card-header-right">
+                ${netLogoHtml(network)}
+                <a href="${tradeLink}" target="_blank" class="card-arrow" onclick="event.stopPropagation()">↗</a>
+            </div>
+        </div>
+        <div class="card-stats">
+            <div class="card-stat">
+                <div class="card-stat-label">Fixed APY</div>
+                <div class="card-stat-safe${p.ptApy < 0 ? ' neg' : ''}">${fmt(p.ptApy)}</div>
+            </div>
+            <div class="card-stat">
+                <div class="card-stat-label">Underlying</div>
+                <div class="card-stat-max">${fmt(p.underlyingApy)}</div>
+            </div>
+            <div class="card-stat">
+                <div class="card-stat-label">TVL</div>
+                <div class="card-stat-val-neutral">${fmtTVL(p.tvl)}</div>
+            </div>
+        </div>
+    </div>`;
+}
+
+const MOBILE_BREAKPOINT = 768;
+
+// On mobile: always card, no override. On desktop: toggle is available, persists to localStorage.
+function isMobile() { return window.innerWidth <= MOBILE_BREAKPOINT; }
+
+let currentView = isMobile() ? 'card' : (localStorage.getItem('loopTrackerView') || 'table');
+
+function toggleView() {
+    // Only callable from the desktop toggle button — ignored on mobile
+    if (isMobile()) return;
+    currentView = currentView === 'table' ? 'card' : 'table';
+    localStorage.setItem('loopTrackerView', currentView);
+    applyViewMode();
+}
+
+function applyViewMode() {
+    const mobile = isMobile();
+    // On mobile: force card, ignore localStorage
+    const isCard = mobile ? true : currentView === 'card';
+    document.querySelectorAll('.market-table').forEach(t => t.style.display = isCard ? 'none' : '');
+    document.querySelectorAll('.card-view').forEach(c => c.classList.toggle('active', isCard));
+    const btn = document.getElementById('viewToggleBtn');
+    if (btn) {
+        btn.textContent = isCard ? '⊞' : '☰';
+        btn.title = isCard ? 'Switch to table view' : 'Switch to card view';
+        // Hide toggle entirely on mobile — view is not user-switchable
+        btn.style.display = mobile ? 'none' : '';
+    }
+}
+
+// Responsive resize — auto-switch at breakpoint in both directions
+let _resizeTimer;
+window.addEventListener('resize', () => {
+    clearTimeout(_resizeTimer);
+    _resizeTimer = setTimeout(() => {
+        if (isMobile()) {
+            currentView = 'card';
+        } else {
+            // Going large: restore desktop preference (default table)
+            currentView = localStorage.getItem('loopTrackerView') || 'table';
+        }
+        applyViewMode();
+    }, 150);
+});
+
+// ─── History Chart ─────────────────────────────────────────────────
+
+async function fetchMorphoHistory(uniqueKey, days = 30, chainId = 42161) {
+    const since = Math.floor(Date.now()/1000) - days * 86400;
+    // Fetch hourly data — lets us compute daily avg + daily max for spike detection
+    const query = `{
+        marketByUniqueKey(uniqueKey: "${uniqueKey}", chainId: ${chainId}) {
+            historicalState {
+                hourly: borrowApy(options: { interval: HOUR, startTimestamp: ${since} }) { x y }
+            }
+        }
+    }`;
+    const r = await fetch('https://blue-api.morpho.org/graphql', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query })
+    });
+    const d = await r.json();
+    if (d?.errors) throw new Error(d.errors[0]?.message || 'API error');
+    return d?.data?.marketByUniqueKey?.historicalState?.hourly || [];
+}
+
+function buildHistoryData(rawPoints, baseAPY, ltv) {
+    // rawPoints: [{x: unixTs, y: borrowRateDecimal}] — hourly from Morpho API
+    // Group by UTC date, compute daily avg + max
+    const byDay = {};
+    rawPoints.forEach(pt => {
+        const date = new Date(pt.x * 1000).toISOString().slice(0, 10);
+        const rate = (pt.y || 0) * 100; // decimal → percent
+        if (!byDay[date]) byDay[date] = { rates: [] };
+        byDay[date].rates.push(rate);
+    });
+
+    return Object.entries(byDay).sort(([a],[b]) => a.localeCompare(b)).map(([date, {rates}]) => {
+        const avg = rates.reduce((a,b)=>a+b,0) / rates.length;
+        const max = Math.max(...rates);
+        const min = Math.min(...rates);
+        const safeResult = calcSafeMaxAPY(baseAPY, avg, ltv);
+        const maxResult  = calcAggressiveMaxAPY(baseAPY, avg, ltv);
+        // Spike = intraday max more than 1.5× the daily avg
+        const spike = rates.length > 1 && max > avg * 1.5;
+        return { date, avg, max, min, safe: safeResult.apy, safeLoops: safeResult.loops, maxApy: maxResult.apy, maxLoops: maxResult.loops, spike };
+    });
+}
+
+function renderHistoryChart(containerId, data) {
+    const container = document.getElementById(containerId);
+    if (!container || !data.length) return;
+
+    const avgBorrow = data.reduce((s,d)=>s+d.avg,0)/data.length;
+    const avgSafe   = data.reduce((s,d)=>s+d.safe,0)/data.length;
+    const minSafe   = Math.min(...data.map(d=>d.safe));
+    const spikes    = data.filter(d=>d.spike).length;
+    const daysPos   = data.filter(d=>d.safe>0).length;
+    const safeLoops = data[data.length-1]?.safeLoops || 2;
+    const maxLoops  = data[data.length-1]?.maxLoops || 5;
+
+    const tooltipId = 'tt-' + containerId;
+
+    container.innerHTML = `
+        <div class="history-chart-wrap" id="${containerId}-inner">
+            <div class="chart-wrap" style="position:relative;height:300px;margin-bottom:0.5rem">
+                <svg id="svg-${containerId}" width="100%" height="300" style="overflow:visible"></svg>
+            </div>
+            <div class="legend">
+                <div class="legend-item"><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#d97706;flex-shrink:0"></span> Daily avg borrow rate</div>
+                <div class="legend-item"><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#fef3c7;border:1px solid #d97706;flex-shrink:0"></span> Daily range (min–max)</div>
+                <div class="legend-item"><span style="display:inline-block;width:14px;height:2px;background:#16803c;flex-shrink:0"></span> Safe APY (${safeLoops}× loops)</div>
+                <div class="legend-item"><span style="display:inline-block;width:14px;height:2px;background:#6d28d9;flex-shrink:0"></span> Max APY (${maxLoops}× loops)</div>
+                <div class="legend-item"><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#dc2626;flex-shrink:0"></span> Rate spike</div>
+            </div>
+            <div class="stats">
+                <div class="stat"><div class="stat-label">Avg Borrow</div><div class="stat-value amber">${avgBorrow.toFixed(2)}%</div></div>
+                <div class="stat"><div class="stat-label">Avg Safe APY</div><div class="stat-value green">${avgSafe.toFixed(2)}%</div></div>
+                <div class="stat"><div class="stat-label">Worst Day</div><div class="stat-value" style="color:${minSafe>0?'#1a7f5a':'#dc2626'}">${minSafe.toFixed(2)}%</div></div>
+                <div class="stat"><div class="stat-label">Rate Spikes</div><div class="stat-value ${spikes>3?'amber':''}">${spikes} / ${data.length} days</div></div>
+                <div class="stat"><div class="stat-label">Days Profitable</div><div class="stat-value green">${daysPos} / ${data.length}</div></div>
+            </div>
+        </div>
+        <div class="tooltip" id="${tooltipId}"></div>`;
+
+    // Draw after layout
+    requestAnimationFrame(() => drawSVGChart('svg-' + containerId, data, tooltipId));
+}
+
+function drawSVGChart(svgId, data, tooltipId) {
+    const svg = document.getElementById(svgId);
+    if (!svg) return;
+    const W = svg.clientWidth || svg.parentElement.clientWidth || 600;
+    const H = 300;
+    const PAD = { top: 12, right: 12, bottom: 28, left: 38 };
+    const cW = W - PAD.left - PAD.right;
+    const cH = H - PAD.top - PAD.bottom;
+    const n = data.length;
+    const barW = cW / n;
+
+    // Y-axis: top driven by borrow rates + a small headroom; bottom can go negative for APY lines
+    const borrowVals = data.flatMap(d => [d.avg, d.max, d.min, 0]);
+    const apyVals    = data.flatMap(d => [d.safe, d.maxApy]);
+    const borrowMax  = Math.max(...borrowVals);
+    const apyMax     = Math.max(...apyVals);
+    const apyMin     = Math.min(...apyVals);
+    const yMax = Math.max(borrowMax * 1.25, apyMax * 1.08);  // top: whichever is higher — bars or APY lines
+    const yMin = Math.min(apyMin * 1.08, 0);                 // bottom: negative APY lines can extend below 0
+    const xOf = i => PAD.left + i * barW + barW / 2;
+    const yOf = v => PAD.top + cH - ((v - yMin) / (yMax - yMin)) * cH;
+
+    let out = '';
+
+    // Grid + Y labels
+    for (let t = 0; t <= 4; t++) {
+        const v = yMin + (yMax - yMin) * (t / 4);
+        const y = yOf(v);
+        out += `<line x1="${PAD.left}" y1="${y}" x2="${W - PAD.right}" y2="${y}" stroke="#f0e8e0" stroke-width="1"/>`;
+        out += `<text x="${PAD.left - 4}" y="${y + 4}" text-anchor="end" font-size="9" fill="#9a8a7a">${v.toFixed(1)}%</text>`;
+    }
+
+    // Daily range bars — full intraday min→max (shows how wide the rate swung each day)
+    data.forEach((d, i) => {
+        if (d.max > d.min + 0.05) {
+            const x = PAD.left + i * barW + barW * 0.25;
+            const bw = barW * 0.5;
+            const top    = yOf(d.max);
+            const bottom = yOf(Math.max(d.min, 0)); // min clamped at 0 for visual baseline
+            out += `<rect x="${x}" y="${top}" width="${bw}" height="${bottom - top}" fill="#fef3c7" rx="1"/>`;
+        }
+    });
+
+    // Avg borrow bars — clamped to zero (borrow rates can't be negative)
+    const zeroY = yOf(Math.max(yMin, 0)); // y-pixel position of 0%
+    data.forEach((d, i) => {
+        const x = PAD.left + i * barW + barW * 0.2;
+        const bw = barW * 0.6;
+        const clampedAvg = Math.max(d.avg, 0);
+        const y = yOf(clampedAvg);
+        const bh = zeroY - y;
+        if (bh <= 0) return; // nothing to draw if avg is 0
+        out += `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" fill="#d97706" opacity="0.85" rx="1" data-i="${i}"/>`;
+    });
+
+    // Safe APY line + dots
+    const safePoints = data.map((d,i) => `${xOf(i)},${yOf(d.safe)}`).join(' ');
+    out += `<polyline points="${safePoints}" fill="none" stroke="#16803c" stroke-width="2" stroke-linejoin="round"/>`;
+    data.forEach((d,i) => {
+        out += `<circle cx="${xOf(i)}" cy="${yOf(d.safe)}" r="2.5" fill="#16803c"/>`;
+    });
+
+    // Max APY line (dashed)
+    const maxPoints = data.map((d,i) => `${xOf(i)},${yOf(d.maxApy)}`).join(' ');
+    out += `<polyline points="${maxPoints}" fill="none" stroke="#6d28d9" stroke-width="1.5" stroke-dasharray="4 2" stroke-linejoin="round"/>`;
+
+    // Spike markers
+    data.forEach((d,i) => {
+        if (d.spike) out += `<circle cx="${xOf(i)}" cy="${yOf(d.avg) - 6}" r="3.5" fill="#dc2626"/>`;
+    });
+
+    // X date labels every ~5 days
+    const step = Math.max(1, Math.floor(n / 6));
+    data.forEach((d, i) => {
+        if (i % step === 0 || i === n - 1) {
+            out += `<text x="${xOf(i)}" y="${H - 4}" text-anchor="middle" font-size="9" fill="#9a8a7a">${d.date.slice(5)}</text>`;
+        }
+    });
+
+    // Invisible hover targets
+    data.forEach((d, i) => {
+        out += `<rect class="hit" data-i="${i}" x="${PAD.left + i * barW}" y="${PAD.top}" width="${barW}" height="${cH}" fill="transparent" style="cursor:crosshair"/>`;
+    });
+
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.innerHTML = out;
+
+    // Tooltip
+    const tooltip = document.getElementById(tooltipId);
+    if (!tooltip) return;
+    svg.querySelectorAll('.hit').forEach(el => {
+        el.addEventListener('mousemove', e => {
+            const d = data[+el.dataset.i];
+            tooltip.innerHTML = `<strong>${d.date}</strong><br>Avg borrow: ${d.avg.toFixed(2)}%<br>Range: ${d.min.toFixed(2)}% – ${d.max.toFixed(2)}%<br>Safe APY (${d.safeLoops}×): <span style="color:#68C4BA;font-weight:700">${d.safe.toFixed(2)}%</span><br>Max APY (${d.maxLoops}×): <span style="color:#a78bfa;font-weight:700">${d.maxApy.toFixed(2)}%</span>${d.spike ? '<br><span style="color:#fc8181">⚠ Rate spike</span>' : ''}`;
+            tooltip.style.opacity = '1';
+            tooltip.style.left = (e.clientX + 12) + 'px';
+            tooltip.style.top  = (e.clientY - 10) + 'px';
+        });
+        el.addEventListener('mouseleave', () => { tooltip.style.opacity = '0'; });
+    });
+}
+
+async function fetchEulerHistory(vaultId, network, days = 30) {
+    // Goldsky subgraph — paginate vaultStatuses for the LOAN vault (borrow rate lives there)
+    // APY_DIV = 1e27 (ray format: 1e27 = 100%) — different from fetchEulerMarkets which uses 1e25
+    const GOLDSKY_BASE = 'https://api.goldsky.com/api/public/project_cm4iagnemt1wp01xn4gh1agft/subgraphs';
+    const APY_DIV = 1e25;
+    const subgraph = network === 'Plasma'
+        ? `${GOLDSKY_BASE}/euler-v2-plasma/latest/gn`
+        : `${GOLDSKY_BASE}/euler-v2-arbitrum/latest/gn`;
+
+    const since = Math.floor(Date.now() / 1000) - days * 86400;
+    const id = vaultId.toLowerCase();
+    const pageSize = 1000;
+    let allStatuses = [];
+    let skip = 0;
+
+    // Paginate until we have all events in our window
+    for (let iter = 0; iter < 10; iter++) {
+        const q = `{
+            vaultStatuses(
+                where: { vault: "${id}", blockTimestamp_gte: ${since} },
+                orderBy: blockTimestamp,
+                orderDirection: asc,
+                first: ${pageSize},
+                skip: ${skip}
+            ) { borrowApy blockTimestamp }
+        }`;
+        const r = await fetch(subgraph, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ query: q })
+        });
+        const d = await r.json();
+        const page = d?.data?.vaultStatuses || [];
+        allStatuses = allStatuses.concat(page);
+        if (page.length < pageSize) break;
+        skip += pageSize;
+    }
+
+    // Convert to same format as Morpho: [{x: unixTs, y: decimalRate}]
+    // Morpho returns y as decimal (0.0572 = 5.72%). Goldsky borrowApy / 1e25 = percent (5.72).
+    // Divide by 1e25 then by 100 to match Morpho decimal format.
+    return allStatuses.map(s => ({
+        x: parseInt(s.blockTimestamp),
+        y: parseFloat(s.borrowApy) / APY_DIV / 100
+    }));
+}
+
+async function fetchFluidHistory(vaultAddress, chainId = 42161) {
+    // Fluid apr-history endpoint: borrowApr is in basis points (/100 = %)
+    // Returns [{borrowApr, timestamp, ...}] sorted oldest→newest
+    const url = `https://api.fluid.instadapp.io/v2/borrowing/${chainId}/vaults/${vaultAddress}/apr-history`;
+    const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+    if (!r.ok) throw new Error(`Fluid history ${r.status}`);
+    const pts = await r.json();
+    // Convert to Morpho-compatible format: {x: unixTs, y: decimalRate}
+    // borrowApr / 100 = percent; divide by 100 again for decimal
+    return pts.map(pt => ({ x: pt.timestamp, y: (pt.borrowApr || 0) / 100 / 100 }));
+}
+
+async function fetchPendleHistory(marketAddress, chainId = 42161) {
+    // Pendle API: /apy-history?timeFrame=1D returns hourly impliedApy (= PT fixed yield)
+    // and underlyingApy over the past ~27 days
+    const url = `https://api-v2.pendle.finance/core/v1/${chainId}/markets/${marketAddress}/apy-history?timeFrame=1D`;
+    const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+    if (!r.ok) throw new Error(`Pendle API ${r.status}`);
+    const d = await r.json();
+    const results = d.results || [];
+
+    // Group hourly points by UTC date for daily avg/min/max (same pattern as Morpho/Euler)
+    const byDay = {};
+    results.forEach(pt => {
+        const date = pt.timestamp.slice(0, 10);
+        if (!byDay[date]) byDay[date] = { implied: [], underlying: [] };
+        byDay[date].implied.push((pt.impliedApy || 0) * 100);       // decimal → %
+        byDay[date].underlying.push((pt.underlyingApy || 0) * 100);
+    });
+
+    return Object.entries(byDay).sort(([a],[b]) => a.localeCompare(b)).map(([date, {implied, underlying}]) => ({
+        date,
+        ptApy: implied.reduce((a,b)=>a+b,0) / implied.length,  // daily avg implied APY
+        ptMin: Math.min(...implied),
+        ptMax: Math.max(...implied),
+        underlyingApy: underlying.reduce((a,b)=>a+b,0) / underlying.length,
+    }));
+}
+
+function renderPendleHistoryChart(containerId, data, underlyingApy) {
+    const container = document.getElementById(containerId);
+    if (!container || !data.length) return;
+
+    const avgPt  = data.reduce((s,d) => s + d.ptApy, 0) / data.length;
+    const minPt  = Math.min(...data.map(d => d.ptMin ?? d.ptApy));
+    const maxPt  = Math.max(...data.map(d => d.ptMax ?? d.ptApy));
+    const trend  = data[data.length-1].ptApy - data[0].ptApy;
+    // Use live underlying from data where available (Pendle API provides it per-day)
+    const avgUnd = data.reduce((s,d) => s + (d.underlyingApy||0), 0) / data.length;
+    const tooltipId = 'tt-' + containerId;
+
+    container.innerHTML = `
+        <div class="history-chart-wrap" id="${containerId}-inner">
+            <div class="chart-wrap" style="position:relative;height:300px;margin-bottom:0.5rem">
+                <svg id="svg-${containerId}" width="100%" height="300" style="overflow:visible"></svg>
+            </div>
+            <div class="legend">
+                <div class="legend-item"><span style="display:inline-block;width:14px;height:2px;background:#16803c;flex-shrink:0"></span> PT fixed yield</div>
+            </div>
+            <div class="stats">
+                <div class="stat"><div class="stat-label">Avg PT APY</div><div class="stat-value green">${avgPt.toFixed(2)}%</div></div>
+                <div class="stat"><div class="stat-label">Min</div><div class="stat-value">${minPt.toFixed(2)}%</div></div>
+                <div class="stat"><div class="stat-label">Max</div><div class="stat-value">${maxPt.toFixed(2)}%</div></div>
+                <div class="stat"><div class="stat-label">Trend</div><div class="stat-value ${trend >= 0 ? 'green' : 'amber'}">${trend >= 0 ? '+' : ''}${trend.toFixed(2)}%</div></div>
+            </div>
+        </div>
+        <div class="tooltip" id="${tooltipId}"></div>`;
+
+    requestAnimationFrame(() => drawPendleSVGChart('svg-' + containerId, data, tooltipId));
+}
+
+function drawPendleSVGChart(svgId, data, tooltipId) {
+    const svg = document.getElementById(svgId);
+    if (!svg) return;
+    const W = svg.clientWidth || svg.parentElement.clientWidth || 600;
+    const H = 300;
+    const PAD = { top: 12, right: 12, bottom: 28, left: 38 };
+    const cW = W - PAD.left - PAD.right;
+    const cH = H - PAD.top - PAD.bottom;
+    const n = data.length;
+    const barW = cW / n;
+
+    const allVals = data.flatMap(d => [d.ptApy, d.ptMin ?? d.ptApy, d.ptMax ?? d.ptApy, d.underlyingApy || 0]);
+    const yMin = Math.min(...allVals) * 0.92;
+    const yMax = Math.max(...allVals) * 1.10;
+    const xOf = i => PAD.left + i * barW + barW / 2;
+    const yOf = v => PAD.top + cH - ((v - yMin) / (yMax - yMin)) * cH;
+
+    let out = '';
+
+    // Grid + Y labels
+    for (let t = 0; t <= 4; t++) {
+        const v = yMin + (yMax - yMin) * (t / 4);
+        const y = yOf(v);
+        out += `<line x1="${PAD.left}" y1="${y}" x2="${W - PAD.right}" y2="${y}" stroke="#f0e8e0" stroke-width="1"/>`;
+        out += `<text x="${PAD.left - 4}" y="${y + 4}" text-anchor="end" font-size="9" fill="#9a8a7a">${v.toFixed(1)}%</text>`;
+    }
+
+    // PT APY area fill
+    const ptPoints = data.map((d,i) => `${xOf(i)},${yOf(d.ptApy)}`).join(' ');
+    const zeroY = yOf(yMin);
+    const areaPoints = `${PAD.left},${zeroY} ${ptPoints} ${PAD.left + (n-1)*barW + barW/2},${zeroY}`;
+    out += `<polygon points="${areaPoints}" fill="#16803c" opacity="0.08"/>`;
+
+    // PT APY line + dots
+    out += `<polyline points="${ptPoints}" fill="none" stroke="#16803c" stroke-width="2.5" stroke-linejoin="round"/>`;
+    data.forEach((d,i) => {
+        out += `<circle cx="${xOf(i)}" cy="${yOf(d.ptApy)}" r="2.5" fill="#16803c"/>`;
+    });
+
+    // X date labels
+    const step = Math.max(1, Math.floor(n / 6));
+    data.forEach((d, i) => {
+        if (i % step === 0 || i === n - 1) {
+            out += `<text x="${xOf(i)}" y="${H - 4}" text-anchor="middle" font-size="9" fill="#9a8a7a">${d.date.slice(5)}</text>`;
+        }
+    });
+
+    // Hover targets
+    data.forEach((d, i) => {
+        out += `<rect class="hit" data-i="${i}" x="${PAD.left + i * barW}" y="${PAD.top}" width="${barW}" height="${cH}" fill="transparent" style="cursor:crosshair"/>`;
+    });
+
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.innerHTML = out;
+
+    const tooltip = document.getElementById(tooltipId);
+    if (!tooltip) return;
+    svg.querySelectorAll('.hit').forEach(el => {
+        el.addEventListener('mousemove', e => {
+            const d = data[+el.dataset.i];
+            tooltip.innerHTML = `<strong>${d.date}</strong><br>PT Fixed APY: <span style="color:#68C4BA;font-weight:700">${d.ptApy.toFixed(2)}%</span>`;
+            tooltip.style.opacity = '1';
+            tooltip.style.left = (e.clientX + 12) + 'px';
+            tooltip.style.top  = (e.clientY - 10) + 'px';
+        });
+        el.addEventListener('mouseleave', () => { tooltip.style.opacity = '0'; });
+    });
+}
+
+async function loadHistoryChart(containerId, baseAPY, ltv, opts = {}) {
+    // opts: { uniqueKey, chainId } for Morpho
+    //       { eulerVaultId, eulerNetwork } for Euler
+    //       { fluidVaultAddress, fluidChainId } for Fluid
+    //       { pendleMarket, pendleChain, pendleUnderlyingApy } for Pendle
+    //       { protocol } to disambiguate
+    const container = document.getElementById(containerId);
+    if (!container) return;
+    container.innerHTML = '<div class="chart-loading">Loading 30-day history…</div>';
+    try {
+        const proto = (opts.protocol || '').toLowerCase();
+
+        // Pendle: separate chart type (PT fixed yield, no borrow bars)
+        if (proto === 'pendle' && opts.pendleMarket) {
+            const data = await fetchPendleHistory(opts.pendleMarket, opts.pendleChain || 42161);
+            if (!data.length) {
+                container.innerHTML = '<div class="chart-loading" style="color:#dc2626">No history available</div>';
+                return;
+            }
+            renderPendleHistoryChart(containerId, data, opts.pendleUnderlyingApy || 0);
+            return;
+        }
+
+        let raw = [];
+        if (proto === 'euler' && opts.eulerVaultId) {
+            raw = await fetchEulerHistory(opts.eulerVaultId, opts.eulerNetwork || 'Arbitrum');
+        } else if (proto === 'fluid' && opts.fluidVaultAddress) {
+            raw = await fetchFluidHistory(opts.fluidVaultAddress, opts.fluidChainId || 42161);
+        } else if (opts.uniqueKey) {
+            raw = await fetchMorphoHistory(opts.uniqueKey, 30, opts.chainId || 42161);
+        }
+        if (!raw.length) {
+            container.innerHTML = '<div class="chart-loading" style="color:#dc2626">No history available for this market</div>';
+            return;
+        }
+        const data = buildHistoryData(raw, baseAPY, ltv);
+        renderHistoryChart(containerId, data);
+    } catch(e) {
+        container.innerHTML = `<div class="chart-loading" style="color:#dc2626">Chart failed: ${e.message}</div>`;
+    }
+}
+
+// ─── Main ─────────────────────────────────────────────────────────
+
+let lastFetchTime = null;
+
+async function init(force = false) {
+    const btn = document.getElementById('refreshBtn');
+    btn.disabled = true;
+    btn.textContent = '↻ Loading…';
+
+    const ts = new Date();
+    const fetchTime = ts.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+
+    try {
+        // Fetch all in parallel
+        const [morphoRaw, pendleAPYs, fluidRaw, eulerRaw, protocolStats] = await Promise.allSettled([
+            fetchMorphoMarkets(),
+            fetchPendleAPYs(),
+            fetchFluidVaults(),
+            fetchEulerMarkets(),
+            fetchProtocolStats(),
+            fetchAlloRates()   // populates ALLO_RATES before render
+        ]);
+
+        const morphoMarkets = morphoRaw.status === 'fulfilled' ? morphoRaw.value : [];
+        const pendle = pendleAPYs.status === 'fulfilled' ? pendleAPYs.value : {};
+        const fluidMarkets = fluidRaw.status === 'fulfilled' ? fluidRaw.value : [];
+        const eulerMarkets = eulerRaw.status === 'fulfilled' ? eulerRaw.value : [];
+        const stats = protocolStats.status === 'fulfilled' ? protocolStats.value : {};
+        const sUSDaiLiveAPY = stats.sUSDaiAPY || null;
+        const protocolTVL = stats.tvl || null;
+
+        const baseAPYsUSDai = sUSDaiLiveAPY || 6.39;
+
+        // Resolve PT base APYs from Pendle data
+        function ptBaseAPY(collateralSymbol) {
+            // find matching pendle key
+            for (const [key, val] of Object.entries(pendle)) {
+                const [underlying, expiry] = key.split('|');
+                if (collateralSymbol.toLowerCase().includes(underlying.toLowerCase()) &&
+                    collateralSymbol.includes(expiry.replace(/-/g,'').substring(2))) {
+                    return val.ptApy;
+                }
+            }
+            // fallback: search by symbol fragments
+            for (const [key, val] of Object.entries(pendle)) {
+                const [underlying] = key.split('|');
+                if (collateralSymbol.toLowerCase().includes(underlying.toLowerCase())) {
+                    return val.ptApy;
+                }
+            }
+            return 0;
+        }
+
+        function resolveBaseAPY(market) {
+            const col = market.collateral.toLowerCase();
+            // PT tokens: the fixed APY IS the base yield for looping
+            // (you earn the PT discount rate on each unit of collateral deposited)
+            if (col.startsWith('pt-')) {
+                // Identify underlying (sUSDai vs USDai) and find Pendle APY
+                // Pendle keys: "sUSDai|2026-06-18", "USDai|2026-06-18", etc.
+                const isSUSDai = col.includes('susdai');
+                const underlying = isSUSDai ? 'sUSDai' : 'USDai';
+                // Pick the non-expired PT with highest APY for this underlying
+                let best = 0;
+                for (const [key, val] of Object.entries(pendle)) {
+                    const [und, expiry] = key.split('|');
+                    if (und !== underlying) continue;
+                    if (isExpired(expiry)) continue;
+                    if ((val.ptApy || 0) > best) best = val.ptApy;
+                }
+                // Fallback: if market has an expiry in its name, look up exact key
+                if (market.expiry) {
+                    const exactKey = `${underlying}|${market.expiry}`;
+                    if (pendle[exactKey]) best = pendle[exactKey].ptApy || best;
+                }
+                return best;
+            }
+            // sUSDai is rebasing — Smart Collateral uses composite APY (weighted rebasing + DEX fees)
+            if (col.includes('susdai')) return market.smartColAPY || market.fluidSupplyAPY || baseAPYsUSDai;
+            // USDai is non-rebasing — no native yield
+            return 0;
+        }
+
+        // Sort helper: expired last, then by Conservative APY desc
+        function sortMarkets(markets) {
+            return [...markets].sort((a, b) => {
+                const ea = isExpired(a.expiry) ? 1 : 0;
+                const eb = isExpired(b.expiry) ? 1 : 0;
+                if (ea !== eb) return ea - eb;
+                const baseA = resolveBaseAPY(a);
+                const baseB = resolveBaseAPY(b);
+                const apyA = calcSafeMaxAPY(baseA, a.borrowRate, a.lltv || 0.85).apy;
+                const apyB = calcSafeMaxAPY(baseB, b.borrowRate, b.lltv || 0.85).apy;
+                return apyB - apyA;
+            });
+        }
+
+        // ── Morpho ──
+        const morphoBody = document.getElementById('morphoGridBody');
+        if (morphoMarkets.length === 0) {
+            morphoBody.innerHTML = '<tr><td colspan="9" style="color:#7a6a5c;font-size:0.85rem;padding:1rem">Failed to load Morpho data</td></tr>';
+        } else {
+            const morphoSorted = sortMarkets(morphoMarkets);
+            morphoBody.innerHTML = morphoSorted.map(m => {
+                const base = resolveBaseAPY(m);
+                return renderLoopCard(m, base);
+            }).join('');
+            document.getElementById('morphoCards').innerHTML = morphoSorted.map(m => renderLoopCardMobile(m, resolveBaseAPY(m))).join('');
+            document.getElementById('morphoMeta').textContent = `${morphoMarkets.length} markets · via Morpho API`;
+        }
+
+        // ── Fluid ──
+        const fluidBody = document.getElementById('fluidGridBody');
+        if (fluidMarkets.length === 0) {
+            fluidBody.innerHTML = '<tr><td colspan="9" style="color:#7a6a5c;font-size:0.85rem;padding:1rem">Failed to load Fluid data</td></tr>';
+        } else {
+            const fluidSorted = sortMarkets(fluidMarkets);
+            fluidBody.innerHTML = fluidSorted.map(m => {
+                const base = resolveBaseAPY(m);
+                return renderLoopCard(m, base);
+            }).join('');
+            document.getElementById('fluidCards').innerHTML = fluidSorted.map(m => renderLoopCardMobile(m, resolveBaseAPY(m))).join('');
+            document.getElementById('fluidMeta').textContent = `${fluidMarkets.length} markets · via Fluid API`;
+        }
+
+        // ── Euler ──
+        const eulerBody = document.getElementById('eulerGridBody');
+        if (eulerMarkets.length === 0) {
+            eulerBody.innerHTML = '<tr><td colspan="9" style="color:#7a6a5c;font-size:0.85rem;padding:1rem">Failed to load Euler data</td></tr>';
+        } else {
+            const eulerSorted = sortMarkets(eulerMarkets);
+            eulerBody.innerHTML = eulerSorted.map(m => {
+                const base = resolveBaseAPY(m);
+                return renderLoopCard(m, base);
+            }).join('');
+            document.getElementById('eulerCards').innerHTML = eulerSorted.map(m => renderLoopCardMobile(m, resolveBaseAPY(m))).join('');
+            document.getElementById('eulerMeta').textContent = `${eulerMarkets.length} markets · via Goldsky`;
+        }
+
+        // ── Pendle ──
+        const pendleBody = document.getElementById('pendleGridBody');
+        const pendleList = Object.entries(pendle)
+            .map(([key, val]) => ({ ...val, key }))
+            .filter(p => {
+                // Only USDai and sUSDai
+                return p.underlying === 'USDai' || p.underlying === 'sUSDai';
+            })
+            .sort((a,b) => {
+                const ea = isExpired(a.expiry) ? 1 : 0;
+                const eb = isExpired(b.expiry) ? 1 : 0;
+                if (ea !== eb) return ea - eb;
+                // Sort by underlying then TVL
+                if (a.underlying !== b.underlying) return a.underlying.localeCompare(b.underlying);
+                return b.tvl - a.tvl;
+            });
+
+        if (pendleList.length === 0) {
+            pendleBody.innerHTML = '<tr><td colspan="7" style="color:#7a6a5c;font-size:0.85rem;padding:1rem">Failed to load Pendle data</td></tr>';
+        } else {
+            pendleBody.innerHTML = pendleList.map(p => renderPendleCard(p)).join('');
+            document.getElementById('pendleCards').innerHTML = pendleList.map(p => renderPendleCardMobile(p)).join('');
+            document.getElementById('pendleMeta').textContent = `${pendleList.length} pools · via Pendle API`;
+        }
+
+        // ── Summary stats (header) ──
+        // Use DeFiLlama protocol TVL (real USD.AI protocol total), fallback to summed market TVL
+        const allMarkets = [...morphoMarkets, ...fluidMarkets, ...eulerMarkets];
+        const summedTVL = allMarkets.reduce((s, m) => s + (m.tvl || 0), 0);
+        const displayTVL = protocolTVL || summedTVL;
+        const tvlEl = document.getElementById('headerTVL');
+        if (tvlEl) tvlEl.textContent = `TVL ${fmtTVL(displayTVL)} · sUSDai ${(sUSDaiLiveAPY || 7.43).toFixed(2)}% APY`;
+
+        lastFetchTime = ts;
+        startCountdown();
+        document.getElementById('staleBadge').classList.remove('visible');
+        document.getElementById('errorBanner').classList.remove('visible');
+        applyFilters(); // apply filters after render (runs immediately on load)
+        applyViewMode(); // apply view mode (card/table) after render
+
+    } catch(e) {
+        const banner = document.getElementById('errorBanner');
+        banner.textContent = `Data fetch failed: ${e.message}. Showing any cached data.`;
+        banner.classList.add('visible');
+    }
+
+    btn.disabled = false;
+    btn.textContent = '↻ Refresh';
+
+    // Schedule next refresh
+    setTimeout(() => init(), REFRESH_MS);
+}
+
+function applyFilters() {
+    const hideExpired  = document.getElementById('hideExpired').checked;
+    const hideNegative = document.getElementById('hideNegative').checked;
+    const hideSmall    = document.getElementById('hideSmall').checked;
+    const chainVal     = document.getElementById('chainFilter') ? document.getElementById('chainFilter').value : '';
+    const collVal      = document.getElementById('collateralFilter') ? document.getElementById('collateralFilter').value : '';
+    document.querySelectorAll('tr.mrow').forEach(row => {
+        const expired  = row.dataset.expired  === 'true';
+        const negative = row.dataset.negative === 'true';
+        const small    = row.dataset.small    === 'true';
+        const chain    = row.dataset.chain    || '';
+        const collat   = row.dataset.collateral || '';
+        const chainMatch = !chainVal || chain === chainVal;
+        const collatMatch = !collVal || collat === collVal;
+        const hide = (hideExpired && expired) || (hideNegative && negative) || (hideSmall && small) || !chainMatch || !collatMatch;
+        row.classList.toggle('hidden', hide);
+        // also hide its detail row
+        const detId = 'det-' + row.id;
+        const det = document.getElementById(detId);
+        if (det && hide) det.classList.remove('open');
+    });
+
+    document.querySelectorAll('.market-card').forEach(card => {
+        const expired = card.dataset.expired === 'true';
+        const negative = card.dataset.negative === 'true';
+        const small = card.dataset.small === 'true';
+        const chain = card.dataset.chain || '';
+        const collateral = card.dataset.collateral || '';
+        const hideExp = hideExpired && expired;
+        const hideNeg = hideNegative && negative;
+        const hideSm  = hideSmall && small;
+        const chainOk = !chainVal || chain === chainVal;
+        const colOk   = !collVal   || collateral === collVal;
+        card.classList.toggle('hidden', hideExp || hideNeg || hideSm || !chainOk || !colOk);
+    });
+}
+
+function toggleDetail(detailId, row) {
+    const det = document.getElementById(detailId);
+    if (!det) return;
+    const isOpen = det.classList.contains('open');
+    det.classList.toggle('open', !isOpen);
+    row.classList.toggle('open', !isOpen);
+    // Load history chart on first open
+    if (!isOpen) {
+        const rowId = row.id;
+        const chartId = 'hchart-' + rowId;
+        const chartEl = document.getElementById(chartId);
+        if (chartEl && chartEl.dataset.loaded !== 'true') {
+            chartEl.dataset.loaded = 'true';
+            const proto    = row.dataset.protocol || '';
+            const ukey     = row.dataset.uniqueKey || '';
+            const chainId  = parseInt(row.dataset.chainId || '42161');
+            const baseAPY  = parseFloat(row.dataset.baseApy || '0');
+            const ltv      = parseFloat(row.dataset.ltv || '0.85');
+            const eVaultId = row.dataset.eulerVaultId || '';
+            const eNetwork = row.dataset.eulerNetwork || '';
+            const fAddr   = row.dataset.fluidVaultAddress || '';
+            const fChain  = parseInt(row.dataset.fluidChainId || '42161');
+            const pMarket  = row.dataset.pendleMarket || '';
+            const pChain   = parseInt(row.dataset.pendleChain || '42161');
+            const pUndApy  = parseFloat(row.dataset.pendleUnderlyingApy || '0');
+            loadHistoryChart(chartId, baseAPY, ltv, {
+                protocol: proto,
+                uniqueKey: ukey,
+                chainId,
+                eulerVaultId: eVaultId,
+                eulerNetwork: eNetwork,
+                fluidVaultAddress: fAddr,
+                fluidChainId: fChain,
+                pendleMarket: pMarket,
+                pendleChain: pChain,
+                pendleUnderlyingApy: pUndApy
+            });
+        }
+    }
+}
+
+// Stale data warning after 2 hours
+setInterval(() => {
+    if (lastFetchTime && (Date.now() - lastFetchTime) > 2 * 60 * 60 * 1000) {
+        document.getElementById('staleBadge').classList.add('visible');
+    }
+}, 60000);
+
+let _countdownTimer;
+function startCountdown() {
+    clearInterval(_countdownTimer);
+    const el = document.getElementById('lastUpdated');
+    if (!el) return;
+    let secsLeft = REFRESH_MS / 1000;
+    function tick() {
+        if (secsLeft <= 0) { el.textContent = 'Refreshing…'; return; }
+        const m = Math.floor(secsLeft / 60);
+        const s = String(secsLeft % 60).padStart(2, '0');
+        el.textContent = `Next update ${m}:${s}`;
+        secsLeft--;
+    }
+    tick();
+    _countdownTimer = setInterval(tick, 1000);
+}
+
+function toggleSection(id) {
+    const body = document.getElementById('body-' + id);
+    const title = document.getElementById('title-' + id);
+    if (!body || !title) return;
+    const collapsed = body.classList.toggle('collapsed');
+    title.classList.toggle('collapsed', collapsed);
+}
+
+init();
+</script>
+
+<footer class="site-disclaimer">
+    <div class="disclaimer-inner">
+        <p class="disclaimer-nfa">⚠ Not financial advice. For informational purposes only.</p>
+        <p>USD.AI Loop Tracker aggregates data from third-party protocols including Morpho, Fluid, Euler, and Pendle via their public APIs and subgraphs. USD.AI does not control, verify, or guarantee the accuracy, completeness, or timeliness of any data displayed. Rates, liquidity figures, and APY calculations are estimates only and may not reflect real-time on-chain conditions.</p>
+        <p>Yield farming, looping strategies, and participation in DeFi protocols involve significant risk, including but not limited to: smart contract vulnerabilities, liquidation risk, interest rate volatility, oracle failures, and total loss of deposited funds. Past performance is not indicative of future results.</p>
+        <p>USD.AI is not a registered investment adviser, broker-dealer, or financial institution. Nothing on this page constitutes investment advice, a solicitation, or a recommendation to buy, sell, or hold any asset. You are solely responsible for evaluating the risks associated with any protocol or strategy. Always conduct your own due diligence before depositing funds into any DeFi platform.</p>
+        <p>By using this tool, you acknowledge that USD.AI, its affiliates, officers, and contributors shall not be liable for any losses, damages, or claims arising from your reliance on data displayed herein or from actions taken on any third-party platform linked from this page.</p>
+        <p class="disclaimer-copy">© 2026 USD.AI · <a href="https://usd.ai" target="_blank">usd.ai</a></p>
+    </div>
+</footer>
+</body>
+</html>
